@@ -21,7 +21,7 @@ function D = ttAssignPhases(D, varargin)
 %   is set to "delayTraining" in D.sessions and D.trials.
 p = inputParser; p.addParameter('delaySplit', 2, @isnumeric); p.addParameter('fixedSplit', 1, @isnumeric); p.addParameter('tol', 0.05, @isnumeric); p.parse(varargin{:}); o = p.Results;
 S = D.sessions; ph = repmat("other", height(S), 1); si = nan(height(S), 1); se = nan(height(S), 1);
-maxLevel = arrayfun(@(s) max([str2num(char(s)), NaN]), S.delayLevels); %#ok<ST2NM>
+maxLevel = arrayfun(@(s) max([reshape(str2num(char(s)), 1, []), NaN]), S.delayLevels); %#ok<ST2NM>
 nLevel = arrayfun(@(s) numel(str2num(char(s))), S.delayLevels); %#ok<ST2NM>
 for a = unique(S.animal)'
     ia = find(S.animal == a); [~, ord] = sort(S.sessionIndex(ia)); ia = ia(ord); st = S.stage(ia); ml = maxLevel(ia); nl = nLevel(ia);

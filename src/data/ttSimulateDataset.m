@@ -48,7 +48,7 @@ for a = 1:o.nAnimals
             'VariableNames', {'animal', 'session', 'trialNum', 'lickTime', 'outcome', 'rewarded', 'delay', 'cued', 'noCue', 'sessionIndex'});
         st = ttClassifyStage(dc, n); T.stage = repmat(st, n, 1); trials{end+1} = T; %#ok<AGROW>
         lv = unique(round(dc, 2));
-        sessions{end+1} = table(string(animal), string(sid), k, NaT, n, n, sum(Ssim.R), 0, string(mat2str(lv', 3)), mean(dc), st, string(group), ...
+        sessions{end+1} = table(string(animal), string(sid), k, NaT, n, n, sum(Ssim.R), 0, string(mat2str(lv(:)', 3)), mean(dc), st, string(group), ...
             'VariableNames', {'animal', 'session', 'sessionIndex', 'date', 'nTrials', 'nCued', 'nRewarded', 'nNoCue', 'delayLevels', 'delayMean', 'stage', 'group'}); %#ok<AGROW>
     end
 end

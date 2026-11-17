@@ -36,7 +36,7 @@ for a = animals
         k = k + 1; T.sessionIndex = repmat(k, height(T), 1);
         dc = T.delay(T.cued); [st, lv] = ttClassifyStage(dc, height(T), o.stageOptions{:});
         tok = regexp(sid, '_(\d{6})_(\d{6})$', 'tokens', 'once'); dt = NaT; if ~isempty(tok), dt = datetime([tok{1}, tok{2}], 'InputFormat', 'yyMMddHHmmss'); end
-        sessions{end+1} = table(a, string(sid), k, dt, height(T), sum(T.cued), sum(T.cued & T.rewarded), sum(T.noCue), string(mat2str(lv', 3)), mean(dc), st, ...
+        sessions{end+1} = table(a, string(sid), k, dt, height(T), sum(T.cued), sum(T.cued & T.rewarded), sum(T.noCue), string(mat2str(lv(:)', 3)), mean(dc), st, ...
             'VariableNames', {'animal', 'session', 'sessionIndex', 'date', 'nTrials', 'nCued', 'nRewarded', 'nNoCue', 'delayLevels', 'delayMean', 'stage'}); %#ok<AGROW>
         T.stage = repmat(st, height(T), 1); trials{end+1} = T; %#ok<AGROW>
     end
