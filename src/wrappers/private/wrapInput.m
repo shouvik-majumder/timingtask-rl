@@ -1,0 +1,42 @@
+function [T, source] = wrapInput(in, animal, session)
+%WRAPINPUT  Trial table of one session with the columns of ttLoadSession from a file, a structure or a table.
+%
+%   [T, source] = wrapInput(in, animal, session)
+%
+%   in: path of a processed or Bpod session file, a processed structure S, a Bpod SessionData
+%   structure, a table with at least lickTime (s), or a session structure with fields tau (s), R and
+%   optionally delay, trialNum, session (as from ttSessionBlocks, ttRegSimulate, ttSimulate).
+%   animal and session (strings, "" to keep) override the names found in the input.
+%   T columns: animal, session, trialNum, bpodTrial, lickTime, outcome, rewarded, delay, cued, noCue,
+%   one row per trial, sorted by trialNum. source: file path or the class of the input.
+if ischar(in) || isstring(in)
+    T = ttLoadSession(char(in), 'animal', animal, 'session', session); source = string(in); return
+end
+if isstruct(in) && (isfield(in, 'RawEvents') || isfield(in, 'Trial'))
+    T = ttLoadSession(in, 'animal', animal, 'session', session); source = "structure"; return
+end
+if isstruct(in)
+    n = numel(in.tau); q = table((1:n)', in.tau(:), 'VariableNames', {'trialNum', 'lickTime'});
+    if isfield(in, 'trialNum') && numel(in.trialNum) == n, q.trialNum = in.trialNum(:); end
+    q.rewarded = logical(in.R(:)); if isfield(in, 'delay') && numel(in.delay) == n, q.delay = in.delay(:); end
+    if isfield(in, 'session'), q.session = repmat(string(in.session), n, 1); end
+    if isfield(in, 'animal'), q.animal = repmat(string(in.animal), n, 1); end
+    in = q; source = "session structure";
+else
+    source = "table";
+end
+T = in; n = height(T); v = T.Properties.VariableNames;
+if ~ismember('trialNum', v), T.trialNum = (1:n)'; end
+if ~ismember('bpodTrial', v), T.bpodTrial = T.trialNum; end
+if ~ismember('outcome', v), T.outcome = double(T.rewarded); T.outcome(~(isfinite(T.lickTime) & T.lickTime > 0)) = 2; end
+if ~ismember('rewarded', v), T.rewarded = T.outcome == 1; end
+if ~ismember('delay', v), T.delay = nan(n, 1); end
+if ~ismember('cued', v), T.cued = ismember(T.outcome, [0 1]) & isfinite(T.lickTime) & T.lickTime > 0; end
+if ~ismember('noCue', v), T.noCue = T.outcome == 3; end
+if ~ismember('animal', v), T.animal = repmat("", n, 1); end
+if ~ismember('session', v), T.session = repmat("session", n, 1); end
+if string(animal) ~= "", T.animal(:) = string(animal); end
+if string(session) ~= "", T.session(:) = string(session); end
+T.animal = string(T.animal); T.session = string(T.session); T.rewarded = logical(T.rewarded); T.cued = logical(T.cued); T.noCue = logical(T.noCue);
+T = sortrows(T(:, {'animal', 'session', 'trialNum', 'bpodTrial', 'lickTime', 'outcome', 'rewarded', 'delay', 'cued', 'noCue'}), 'trialNum');
+end
