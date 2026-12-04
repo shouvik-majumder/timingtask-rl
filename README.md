@@ -1,147 +1,141 @@
 # timingtask-rl
 
-Reinforcement-learning models of lick timing in the self-timed licking task, with the tools to
-choose a lick-time distribution, fit trial-by-trial policy models to recorded sessions, evaluate
-them out of sample and compare fitted parameters between groups of animals. MATLAB.
-
-The task (Yang et al., 2025; Majumder et al., 2026): a head-fixed mouse hears a cue and must
-withhold licking for an unsignalled delay. The first lick after the cue is rewarded when it comes at
-or after the delay. Across training the delay rises from 0.1 s to a target and may later switch
-between values in blocks. The models here describe the first-lick time of every trial as a draw
-from a policy whose location changes from trial to trial through the previous outcome and through a
-learning rule. A complementary gymnasium implementation of the task for training artificial agents
-is at [shouvik-majumder/timingtask](https://github.com/shouvik-majumder/timingtask).
+MATLAB models of first-lick times in the self-timed licking task (Yang et al., 2025, Majumder et
+al., 2026). A head-fixed mouse hears a cue and licks. The first lick after the cue is rewarded when
+it comes at or after a required delay. The lick time of a trial is the time from the cue to the
+first lick (s). Training runs through cue association, delay training (the delay increases), a
+fixed delay, and switching between two delays in blocks. The package fits
+the lick times of each session with a lick-time distribution, reinforcement-learning policy models
+and dynamic regressions on trial history, and returns per-trial model quantities for joining with
+neural recordings. A gymnasium implementation of the task for training artificial agents is at
+[shouvik-majumder/timingtask](https://github.com/shouvik-majumder/timingtask).
 
 ## Contents
 
-- `src/data`: session loading, protocol-stage classification, phase assignment, synthetic datasets.
-- `src/dist`: candidate first-lick-time distributions and their cross-validated comparison.
-- `src/policy`: policy models, forward pass, simulation, maximum-a-posteriori fitting with an
-  empirical-Bayes prior, held-out evaluation, single-trial update test, parameter recovery, model
-  comparison tables.
-- `src/groups`: per-session parameter tables, group trajectories, group comparison with a
-  hierarchical bootstrap.
-- `src/plots`: session and distribution figures.
-- `examples`: `example_simulated.m` (full pipeline on synthetic animals), `example_dataset.m`
-  (template for recorded sessions).
-- `tests/run_tests.m`: consistency and round-trip tests.
-- `docs/models.md`: model definitions.
+- Lick-time distributions: ten families with positive support, focused on a log-normal timed
+  component mixed with an exponential early component, fitted per session and per delay block.
+- Policy models: a trial-by-trial policy whose timed median follows the previous trial and a
+  learning rule (static, history, policy gradient, unsigned error, threshold tracking), fitted by
+  maximum a posteriori with an empirical-Bayes prior over sessions.
+- Dynamic regressions: lick time on the previous two lick times and outcomes with a bias that drifts
+  within the session, filtered causally (log-normal + exponential or Student-t noise).
+- Session wrappers that run all branches on one session or one animal and write one table row per
+  trial. Documentation: [docs/models.md](docs/models.md) (model definitions and fitting),
+  [docs/outputs.md](docs/outputs.md) (files and columns), [docs/neural-data.md](docs/neural-data.md)
+  (joining with photometry, spiking and imaging data).
 
 ## Installation
 
 MATLAB R2022a or later with the Optimization Toolbox (`fmincon`, `fminunc`) and the Statistics and
-Machine Learning Toolbox (`gamfit`, `wblfit`, `fitgmdist`, `signrank`). The Parallel Computing
-Toolbox is used when a pool is open.
+Machine Learning Toolbox (`gamfit`, `wblfit`, `fitgmdist`, `signrank`, `tiedrank`). The Parallel
+Computing Toolbox is used when a parallel pool is open. No pool is started by the wrappers.
+
+```
+git clone git@github.com:shouvik-majumder/timingtask-rl.git
+```
 
 ```matlab
 cd timingtask-rl
-ttSetup            % adds src/* to the path
-run_tests          % from the tests folder
+ttSetup                              % adds src/* to the path
+addpath tests, run_tests             % consistency and round-trip tests
 ```
 
-## Data
+## Usage
 
-A dataset is a structure with two tables.
+### Input
 
-| table | one row per | columns |
-|---|---|---|
-| `D.trials` | trial | `animal`, `session`, `sessionIndex`, `trialNum`, `lickTime` (s, first lick after the cue), `outcome` (0 early lick, 1 reward, 2 no response, 3 no-cue), `rewarded`, `delay` (s), `cued`, `noCue`, `stage`, `phase` |
-| `D.sessions` | session | `animal`, `session`, `sessionIndex`, `date`, `nTrials`, `nCued`, `nRewarded`, `nNoCue`, `delayLevels`, `delayMean`, `stage`, `phase`, `stageIndex`, `stageIndexFromEnd`, `group` |
+A session is read from a Bpod session file (variable `SessionData`, file name
+`<animal>_<protocol>_<yyyymmdd>_<HHMMSS>.mat`) or from the laboratory's processed session file
+(variable `S`, file name `<animal>_<yymmdd>_<HHMMSS>.mat`). `ttLoadSession` returns one row per trial
+with `trialNum`, `bpodTrial`, `lickTime` (s), `outcome` (0 early lick, 1 reward, 2 no response,
+3 no-cue trial), `rewarded`, `delay` (s), `cued` and `noCue`. Models are fitted to the cued trials:
+outcome 0 or 1 with a first lick after the cue and a defined delay. A trial table with at least
+`lickTime`, or a structure with fields `tau` (s) and `R` (0/1), is also accepted.
 
-`ttBuildDataset(root, animals, 'groups', G)` builds it from the laboratory's processed session
-files (`<root>/<animal>/<animal>_<yymmdd>_<HHMMSS>.mat`, variable `S`; `ttLoadSession` lists the
-fields used). Models are fitted to the cued trials: outcome 0 or 1 with a first lick after the cue.
-`ttSimulateDataset` builds a synthetic dataset from a generating model and a training schedule.
-
-Stages are read from the per-trial delays (`ttClassifyStage`): `cueAssociation`, `delayTraining`,
-`fixedDelay`, `switching`. Phases (`ttAssignPhases`) divide the stages within each animal:
-`cueAssoc`, `delayEarly`, `delayLate`, `fixedPre`, `switching`, `fixedPost`. `stageIndex` and
-`stageIndexFromEnd` align sessions to the start or the end of a stage.
-
-## Lick-time distributions
-
-`ttDistFamilies` defines ten candidate distributions with positive support: inverse Gaussian,
-log-normal, gamma, Weibull, inverse Gaussian + uniform, log-normal + uniform, log-normal +
-exponential (mixture), log-normal racing a constant-rate process, two log-normals, three
-log-normals. `ttDistCV(D, outDir)` fits each to every session and every delay block within a
-session, in sample, under 5-fold random cross-validation and under a forward split (first 70 % of
-trials fitted, last 30 % scored). Scores: held-out log-likelihood per trial, Kolmogorov-Smirnov
-distance, coverage of the 10-90 % interval, median absolute error of the predictive median.
-`ttDistSummary(outDir)` tabulates the scores relative to a reference family by phase and writes
-the fitted component quantities (medians, widths, weights, rates) per unit. `ttDistNoCue`
-compares the early component with licking on no-cue trials.
-
-## Policy models
-
-The policy is a density over the first-lick time tau of trial t. Families (`ttPolicy`):
-
-| family | density | channels |
-|---|---|---|
-| `ln` | LN(z, sigma) | z |
-| `lnexp` | (1 - pi) LN(z, sigma) + pi Exp(r) | z, log r, logit pi |
-| `lnmix2` | (1 - pi) LN(z, sigma) + pi LN(z1, s1) | z, z1, logit pi |
-
-z is the log median of the timed component. Each channel u_c(t) may be fixed, depend on the
-previous lick and reward (`history`: u_c(t) = b_c + w_c' [log tau_{t-1}; r_{t-1}]), be updated by
-a learning rule after every trial (`learn`), or both (`historyLearn`). The learning signal is the
-reward prediction error delta_t = r_t - rho_t with rho the running reward rate, its absolute value,
-a TD error or an action-value error (`signal`). Rules for the timed location (`rule`):
-
-| rule | update of the timed location z after trial t | parameters |
-|---|---|---|
-| `pg` policy-gradient actor | z <- z + alpha delta_t g_t, g_t = d log p(tau_t) / dz | alpha |
-| `pg` with `signal` `unsigned`, unsigned-error actor | z <- z + alpha abs(delta_t) g_t | alpha |
-| `threshold` threshold-tracking actor | B = z - m; rewarded and log tau_t < B: B <- B + alpha (log tau_t - B); unrewarded and log tau_t > B: B <- B + alpha (log tau_t - B) | alpha, optional m |
-| `stepq` | step-shaped action value in log tau with a delta rule on its location | alpha |
-| `bayes` | grid posterior over the delay from the censored outcomes, with forgetting | lambda_b, eps_b |
-
-`ttModel` assembles a model from these options and returns the parameter names and bounds;
-`ttModelSet('core')` lists the reference set (static, history, and the three actors with history).
-`docs/models.md` gives the full definitions, including the post-reward state, the width channel
-and the two-lag history.
-
-## Fitting and evaluation
-
-| function | purpose | output |
-|---|---|---|
-| `ttFitSession(B, model, prior)` | MAP fit of one session from several starts (`fmincon`) | parameters, log-likelihood |
-| `ttFitAnimal(D, animal, model, 'outDir', d)` | empirical-Bayes prior over the animal's sessions, then a MAP fit per session and a forward pass | `<d>/<animal>_<variant>.mat` with per-session parameters and per-trial latent variables |
-| `ttFitAll(D, variants, outDir)` | every model of a set for every animal; existing fits are skipped | `<outDir>/fits/` |
-| `ttHeldOut(D, outDir)` | forward split per session: parameters from the first 70 % of trials, scores on the rest, with benchmarks (training median, running median of 20 trials), a simulated ceiling and an optional shuffled-order null | `results/heldOut_sessions.csv` |
-| `ttCompare(outDir)` | in-sample and held-out summaries by phase, paired contrasts against a reference model | `results/compare_*.csv` |
-| `ttUpdateTest(outDir)` | correlation between the model's predicted shift of the timed location after trial t and where the next lick falls, against a within-session permutation null | `results/updateTest_*.csv` |
-| `ttRecovery(D, outDir)` | simulate from known parameters on real delay schedules, refit, report true-versus-fitted correlations | `results/recovery_*.csv` |
-| `ttGradCheck` | analytic scores against finite differences, normalisation, simulate-then-forward consistency | pass/fail |
-
-Held-out log-likelihood per trial is the primary score: a difference of 0.1 between two models
-means every held-out trial is on average 10 % more probable under one than the other. Point
-prediction of single lick times (R2 in log seconds, median absolute error) is reported with the
-model's own simulated ceiling and the running-median benchmark.
-
-## Group comparison
-
-`ttParamTable(outDir, variant)` collects the fitted parameters of one model per session with the
-session's stage, phase, group and alignment indices. `ttGroupTrajectories` gives the per-group
-trajectory of a parameter against `stageIndex` or `stageIndexFromEnd` (median over animals with
-the interquartile range). `ttGroupCompare(P, measure, groupA, groupB, 'by', 'phase')` reports the
-difference of per-animal medians between two groups with a hierarchical bootstrap interval
-(animals, then sessions) and a permutation p-value over animal labels.
-
-## Example
+### One session
 
 ```matlab
-root = ttSetup(); outDir = fullfile(root, 'output', 'simulated');
-D = ttSimulateDataset('nAnimals', 4, 'seed', 1);            % two groups, B learns at half the rate
-ttDistCV(D, outDir, 'families', {'lognormal', 'ln_exp', 'lnmix2'}); ttDistSummary(outDir);
-ttFitAll(D, ttModelSet('core'), outDir);
-ttHeldOut(D, outDir); C = ttCompare(outDir); ttUpdateTest(outDir);
-P = ttParamTable(outDir, 'lnexp_ThistoryLearn_Efixed_Rthreshold');
-G = ttGroupCompare(P, 'alpha_up', 'A', 'B', 'by', 'stage', 'transform', @log10);
+ttSetup
+R = ttFitSessionAll('D:\data\M01\M01_TimingTask_20250221_155134.mat', 'outDir', 'D:\fits\M01', 'plot', true);
+R.trials          % one row per trial: behaviour and the quantities of every model
+R.fits            % one row per fit: log-likelihood, BIC, scores on the last 30 % of the fitted trials
 ```
 
-`examples/example_simulated.m` runs this sequence; `examples/example_dataset.m` is the template
-for a folder of recorded sessions. `data/example_session.mat` is one de-identified recorded
-session in the laboratory's format.
+Options: `'dropFirst', 50` removes the first 50 trials of the session before fitting.
+`'policyModels'` and `'regModels'` replace the default models, `'distFamily'` the distribution
+family. The policy models are fitted under the default prior of `ttPrior`, and the regression
+settings on the session itself.
+
+### One animal
+
+```matlab
+R = ttFitAnimalAll('D:\data', 'M01', 'outDir', 'D:\fits\M01', 'plot', true, ...
+                   'buildOptions', {'pattern', fullfile('*', 'Session Data', '*.mat')});
+R.summary         % one row per session
+R.trials          % the per-trial tables of all sessions
+```
+
+The first argument is a folder with one subfolder per animal. The `'pattern'` above reads Bpod files
+in `<animal>/<protocol>/Session Data/`. Without it, `ttBuildDataset` reads the `.mat` files directly
+in `<animal>/`. Sessions with fewer than 50 cued trials are not loaded (`ttBuildDataset` option
+`'minTrials'`). A dataset built beforehand by `ttBuildDataset` can be passed in place of the folder.
+The policy models are fitted with an empirical-Bayes prior over the animal's sessions. The
+regression settings of a session are fitted on the other sessions of its training phase (two folds
+by alternating order) when the phase has two or more sessions, and on the session itself otherwise.
+
+### Examples
+
+| script | content |
+|---|---|
+| `examples/example_fit_session.m` | `ttFitSessionAll` on a simulated session with two delays |
+| `examples/example_fit_animal.m` | `ttFitAnimalAll` on a simulated animal with four sessions |
+| `examples/example_join_neural.m` | join of fit tables with a simulated per-trial neural table, alignment check, within-session partial correlation with a circular-shift null, hierarchical bootstrap |
+| `examples/example_session.m` | the core policy models on the recorded session `data/example_session.mat` |
+| `examples/example_simulated.m` | across-animal pipeline on simulated animals: distribution comparison, policy fits, held-out evaluation, group comparison |
+| `examples/example_dataset.m` | template of the across-animal pipeline for a folder of recorded sessions |
+
+### Across animals
+
+```matlab
+D = ttBuildDataset(root, animals, 'groups', G);             % G: table with columns animal, group
+ttDistCV(D, outDir); ttDistSummary(outDir);                  % distribution comparison
+ttFitAll(D, ttModelSet('core'), outDir);                     % policy models per animal
+ttHeldOut(D, outDir); C = ttCompare(outDir);                 % held-out scores and contrasts
+P = ttParamTable(outDir, 'lnexp_ThistoryLearn_Efixed_Rthreshold');
+G = ttGroupCompare(P, 'alpha_up', 'A', 'B', 'by', 'phase', 'transform', @log10);
+```
+
+`ttGroupCompare` reports the difference of per-animal medians between two groups with a
+hierarchical bootstrap interval (animals, then sessions) and a permutation p value over animal
+labels.
+
+## Outputs
+
+| output | content |
+|---|---|
+| `<session>_fits.mat` | variable `R`: per-trial table, per-fit table, parameter table, fitted distributions, policy parameters, regression settings, options |
+| `<session>_trials.csv` | per-trial table, one row per trial of the session keyed by `session` and `trialNum`, with `bpodTrial`. Columns `dist_*` (distribution), `rl_<label>_*` (policy models) and `reg_<label>_*` (regressions), `NaN` on trials that are not fitted |
+| `<animal>_summary.csv`, `<animal>_summary.mat` | per-session table of `ttFitAnimalAll`: stage, phase, trial counts, distribution summaries, log-likelihood per trial and scores on the last 30 % of the fitted trials per model, regression settings mode |
+| `<session>_dist.png`, `_rl.png`, `_reg.png`, `_summary.png` | lick times with the required delay and the model quantities, fitted densities, predicted against observed lick times |
+
+Every column is defined in [docs/outputs.md](docs/outputs.md), including whether it is computed
+before the trial or from the trial's own lick and outcome.
+
+## Package layout
+
+| folder | content |
+|---|---|
+| `src/data` | session loading (`ttLoadSession`), dataset building, stage classification, phase assignment, simulated datasets |
+| `src/dist` | lick-time distribution families and their cross-validated comparison |
+| `src/policy` | policy models, forward pass, simulation, MAP and empirical-Bayes fitting, held-out evaluation, update test, parameter recovery |
+| `src/regression` | dynamic regressions (Kalman filters, settings fitting) and static regressions |
+| `src/wrappers` | `ttFitSessionAll`, `ttFitAnimalAll` and their private helpers |
+| `src/groups` | per-session parameter tables, group trajectories, group comparison |
+| `src/plots` | session and distribution figures |
+| `examples` | example scripts |
+| `tests` | `run_tests.m` |
+| `data` | `example_session.mat`, one de-identified recorded session |
+| `docs` | model definitions, output columns, joining with neural data |
 
 ## References
 
@@ -166,4 +160,4 @@ https://doi.org/10.1037/0033-295X.87.6.532
 
 ## License
 
-MIT. See `LICENSE`.
+MIT, see `LICENSE`.
