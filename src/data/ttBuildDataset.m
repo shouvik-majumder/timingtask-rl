@@ -5,11 +5,14 @@ function D = ttBuildDataset(root, animals, varargin)
 %   D = ttBuildDataset(root, animals, 'groups', G, 'minTrials', 50, 'pattern', '*.mat', 'stageOptions', {...})
 %
 %   root      folder with one subfolder per animal, each holding one .mat file per session
-%             (variable S, see ttLoadSession); the folder name may differ from the animal name in
-%             letter case
+%             (processed structure S or Bpod SessionData, see ttLoadSession); the folder name may
+%             differ from the animal name in letter case. 'pattern' may contain folders, for example
+%             fullfile('*', 'Session Data', '*.mat') for the Bpod layout <animal>/<protocol>/Session Data
 %   animals   cell array or string array of animal names
 %   groups    optional table with columns animal and group (and any others, kept in D.sessions)
-%   Sessions are ordered by file name (the laboratory names files <animal>_<yymmdd>_<HHMMSS>).
+%   Sessions are ordered by the date and time in the file name (<animal>_<yymmdd>_<HHMMSS> for
+%   processed files, <animal>_<protocol>_<yyyymmdd>_<HHMMSS> for Bpod files) and named
+%   <animal>_<yymmdd>_<HHMMSS> (ttLoadSession).
 %   Sessions with fewer than minTrials cued trials are dropped.
 %
 %   D.trials    one row per trial (ttLoadSession columns plus sessionIndex, stage, phase)
@@ -28,10 +31,10 @@ for a = animals
         if isempty(hit), if o.verbose, fprintf('ttBuildDataset: no folder for %s\n', a); end; continue; end
         folder = fullfile(root, hit(1).name);
     end
-    files = dir(fullfile(folder, o.pattern)); [~, ord] = sort({files.name}); files = files(ord); k = 0;
+    files = dir(fullfile(folder, o.pattern)); key = regexprep({files.name}, '^.*?_(\d{2})?(\d{6}_\d{6})\.mat$', '$2'); [~, ord] = sort(key); files = files(ord); k = 0;
     for f = 1:numel(files)
-        try, L = load(fullfile(files(f).folder, files(f).name), 'S'); catch, if o.verbose, fprintf('ttBuildDataset: cannot load %s\n', files(f).name); end; continue; end
-        [~, sid] = fileparts(files(f).name); T = ttLoadSession(L.S, 'animal', a, 'session', sid);
+        try, T = ttLoadSession(fullfile(files(f).folder, files(f).name), 'animal', a); catch, if o.verbose, fprintf('ttBuildDataset: cannot load %s\n', files(f).name); end; continue; end
+        sid = char(T.session(1));
         if sum(T.cued) < o.minTrials, continue; end
         k = k + 1; T.sessionIndex = repmat(k, height(T), 1);
         dc = T.delay(T.cued); [st, lv] = ttClassifyStage(dc, height(T), o.stageOptions{:});
