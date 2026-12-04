@@ -9,6 +9,11 @@ function ok = run_tests()
 %   4. Round trip: a session simulated by the threshold-tracking actor is refitted and the learning
 %      rate and location are recovered within tolerance.
 %   5. ttDistFamilies: every family fits a log-normal + exponential sample and integrates to one.
+%   6. ttRegFitSessions on sessions simulated by ttRegSimulate: settings fitted on the session
+%      itself are recovered within tolerance and the filtered bias correlates with the generating
+%      bias above 0.8 (two-component and Student-t models). Changing the lick time of trial t leaves
+%      the predictions of trials up to t unchanged. Crossfold settings on three sessions.
+%   7. ttStaticRegSession runs on a simulated session.
 root = ttSetup(); ok = true;
 ok = check(ttGradCheck(false), 'ttGradCheck') && ok;
 ok = check(ttClassifyStage(0.1 * ones(200, 1), 200) == "cueAssociation", 'stage: cue association') && ok;
@@ -29,6 +34,21 @@ for k = 1:numel(fam)
     try, thk = fam(k).fit(x, max(x) * 1.001); Z = integral(@(z) exp(fam(k).logpdf(z, thk, max(x) * 1.001)), 1e-6, 500); good = good && abs(Z - 1) < 0.02; catch, good = false; end
 end
 ok = check(good, 'ttDistFamilies: fits and normalisation') && ok;
+B = ttRegSimulate('nTrials', 800, 'stepSD', 0.05, 'coefT', [0.15 0.05], 'coefR', [-0.05 0], 'sigma', 0.3, 'w', 0.15, 'rate', 3, 'seed', 1);
+[P, S, st] = ttRegFitSessions({B}, 'settings', "self"); rb = corr(P.bias, B.trueBias(P.trialNum));
+ok = check(rb > 0.8 && abs(S.s2 / 0.09 - 1) < 0.3 && abs(S.wExp - 0.15) < 0.07 && abs(log(S.rateExp / 3)) < log(1.6) && abs(log(S.vBias / (0.05^2 / 0.09))) < log(3), ...
+    sprintf('dynamic regression TR2_mix, self: bias r %.2f, s2 %.3f (0.09), w %.3f (0.15), rate %.2f (3), v %.4f (%.4f)', rb, S.s2, S.wExp, S.rateExp, S.vBias, 0.05^2 / 0.09)) && ok;
+Bc = B; Bc.tau(400) = 3 * Bc.tau(400); Bc.R(400) = 1 - Bc.R(400); Pc = ttRegFitSessions({Bc}, 'useSettings', st);
+k = Pc.trialNum <= 400; ok = check(isequal(Pc.pred(k), P.pred(k)) && isequal(Pc.bias(k), P.bias(k)) && Pc.pred(find(~k, 1)) ~= P.pred(find(~k, 1)), 'dynamic regression: predictions are causal') && ok;
+Bt = ttRegSimulate('nTrials', 800, 'stepSD', 0.05, 'coefT', [0.15 0.05], 'sigma', 0.25, 'nu', 4, 'w', 0, 'seed', 1);
+[Pt, St] = ttRegFitSessions({Bt}, 'model', "TR2_log_t", 'settings', "self"); rt = corr(Pt.bias, Bt.trueBias(Pt.trialNum));
+ok = check(rt > 0.8 && abs(log(St.s2 / 0.0625)) < log(1.5) && St.nu > 2 && St.nu < 15 && abs(log(St.vBias / (0.05^2 / 0.0625))) < log(3), ...
+    sprintf('dynamic regression TR2_log_t, self: bias r %.2f, s2 %.4f (0.0625), nu %.1f (4), v %.4f (%.4f)', rt, St.s2, St.nu, St.vBias, 0.05^2 / 0.0625)) && ok;
+Bs = arrayfun(@(i) ttRegSimulate('nTrials', 300, 'seed', 10 + i, 'session', sprintf('sim%d', i), 'sessionIndex', i), 1:3, 'UniformOutput', false);
+[Px, Sx, stx] = ttRegFitSessions(Bs, 'settings', "crossfold");
+ok = check(height(Sx) == 3 && numel(stx) == 2 && all(Sx.settingsMode == "crossfold") && all(isfinite(Sx.ll30)) && height(Px) == 3 * 297, 'dynamic regression: crossfold on 3 sessions') && ok;
+Ss = ttStaticRegSession(B);
+ok = check(height(Ss) == 6 && all(isfinite(Ss.ll30)) && all(Ss.mae30 > 0), 'static regressions within a session') && ok;
 if ok, fprintf('run_tests: all passed\n'); else, fprintf('run_tests: FAILURES\n'); end
 end
 function ok = check(cond, name)
