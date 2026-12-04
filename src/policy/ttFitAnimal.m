@@ -8,7 +8,7 @@ function Res = ttFitAnimal(D, animal, model, varargin)
 %   the prior mean towards the across-session mean and the precision towards shrink / variance
 %   (clipped to prior.wMin..wMax) with damping eta }. Then a final MAP fit with nStarts starts under
 %   the final prior and a forward pass for the trial-by-trial latent variables. Sessions run in
-%   parallel when a parallel pool is open.
+%   parallel when a parallel pool is open (no pool is started).
 %
 %   Res.params  one row per session: parameters, logLik, llPerTrial, BIC, AIC, nTrials, exitflag,
 %               plus the session columns of D.sessions
@@ -26,10 +26,11 @@ if o.save && ~exist(o.outDir, 'dir'), mkdir(o.outDir); end
 [Bs, S] = ttSessionBlocks(D, animal, 'sessions', o.sessions, 'minTrials', o.minTrials);
 nS = numel(Bs); if nS < 2, error('ttFitAnimal:sessions', 'fewer than 2 sessions for %s', animal); end
 prior = ttPrior(model); nP = model.nParam; eb = struct('mu', {{}}, 'w', {{}});
+M = 0; try, pool = gcp('nocreate'); if ~isempty(pool), M = pool.NumWorkers; end, catch, end
 if o.verbose, fprintf('ttFitAnimal %s %s: %d sessions, %d parameters\n', animal, model.shortName, nS, nP); end
 for it = 1:o.ebIter
     th = nan(nS, nP);
-    parfor s = 1:nS, th(s, :) = ttFitSession(Bs{s}, model, prior, 'nStarts', 1)'; end
+    parfor (s = 1:nS, M), th(s, :) = ttFitSession(Bs{s}, model, prior, 'nStarts', 1)'; end
     ok = all(isfinite(th), 2); if sum(ok) < 2, break; end
     empMu = mean(th(ok, :), 1)'; empVar = max(var(th(ok, :), 0, 1)', 1e-4);
     rawW = min(max(o.shrink ./ empVar, prior.wMin), prior.wMax);
@@ -41,7 +42,7 @@ for it = 1:o.ebIter
 end
 prior.source = sprintf('empirical Bayes, %d iterations, %d sessions', numel(eb.mu), nS);
 th = nan(nS, nP); ll = nan(nS, 1); ef = nan(nS, 1); trs = cell(nS, 1);
-parfor s = 1:nS
+parfor (s = 1:nS, M)
     [t, fit] = ttFitSession(Bs{s}, model, prior, 'nStarts', o.nStarts); th(s, :) = t'; ll(s) = fit.logLik; ef(s) = fit.exitflag;
     trs{s} = trialTable(t, Bs{s}, model);
 end
