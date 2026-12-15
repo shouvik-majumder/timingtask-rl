@@ -49,7 +49,16 @@ function model = ttModel(varargin)
 %   s_t = lambda_s s_{t-1} + r_{t-1} to the timed location (c_sz) and the early logit (c_spi).
 %   Nothing learns during the first 'warmup' trials.
 %
+%   'covariates' adds a linear term of trial covariates to the timed location, u_z(t) = ... + c_t' b.
+%   Values: "none" (default), a set name of ttCovariateNames ("preCue7", "preCue") or a list of
+%   column names. c_t holds the transformed covariates of trial t centred on their session mean
+%   (ttCovariateMatrix), so b is in log s per log unit of the covariate. b is constant within the
+%   session and has one parameter per covariate, named b_<column> without the prefix preCue_,
+%   bounds [-2, 2]. The term enters from the first trial. The learning rules act on the intercept
+%   and do not see the term: the threshold rule compares log tau_t with B_t = b_z(t) - m.
+%
 %   model.names, lb, ub   parameter names and bounds;  model.idx  name -> index;  model.chan  channels;
+%   model.cov, nCov, iCov covariate column names, their number and the indices of b in the parameters
 %   model.shortName       a file-name-safe identifier built from the options
 p = inputParser;
 p.addParameter('family', 'lnexp', @(x) any(strcmp(x, {'ln', 'lnexp', 'lnmix2'})));
@@ -67,6 +76,7 @@ p.addParameter('nLags', 1, @(x) ismember(x, [1 2]));
 p.addParameter('warmup', 10, @isnumeric);
 p.addParameter('beta', 0.02, @isnumeric);
 p.addParameter('earlyShareAlpha', true, @islogical);
+p.addParameter('covariates', "none", @(x) ischar(x) || isstring(x) || iscellstr(x));
 p.parse(varargin{:}); o = p.Results;
 if strcmp(o.signal, 'abs'), o.signal = 'unsigned'; end
 if strcmp(o.rule, 'boundary'), o.rule = 'threshold'; end
@@ -134,6 +144,9 @@ if o.state
     if any(strcmp(cn, 'ell')), [names, lb, ub] = addP(names, lb, ub, 'c_spi', -3, 3); end
     if strcmp(o.width, 'state'), [names, lb, ub] = addP(names, lb, ub, 'c_ssig', -2, 2); end
 end
+model.cov = ttCovariateNames(o.covariates); model.nCov = numel(model.cov); model.iCov = numel(names) + (1:model.nCov);
+for c = 1:model.nCov, [names, lb, ub] = addP(names, lb, ub, matlab.lang.makeValidName(['b_', char(erase(model.cov(c), "preCue_"))]), -2, 2); end
+if numel(unique(names)) < numel(names), error('ttModel:covariates', 'covariate names collide with parameter names'); end
 model.names = names; model.lb = lb; model.ub = ub; model.nParam = numel(names);
 model.idx = struct(); for i = 1:numel(names), model.idx.(names{i}) = i; end
 model.chan = chan; model.nH = nH;
@@ -147,8 +160,9 @@ if o.interaction, sn = [sn, '_int']; end
 if ~strcmp(o.width, 'fixed'), sn = [sn, '_sig', o.width]; end
 if o.state, sn = [sn, '_state']; end
 if L == 2, sn = [sn, '_lag2']; end
+if model.nCov > 0, sn = sprintf('%s_cov%d', sn, model.nCov); end
 model.shortName = sn;
-model.description = sprintf('%s: timed %s, early %s, signal %s, rule %s, %d lag(s), %d parameters', o.family, o.timed, o.early, o.signal, o.rule, L, model.nParam);
+model.description = sprintf('%s: timed %s, early %s, signal %s, rule %s, %d lag(s), %d covariate(s), %d parameters', o.family, o.timed, o.early, o.signal, o.rule, L, model.nCov, model.nParam);
 end
 function s = ternary(c, a, b), if c, s = a; else, s = b; end, end
 function [names, lb, ub] = addP(names, lb, ub, nm, l, u), names = [names, {nm}]; lb = [lb, l]; ub = [ub, u]; end

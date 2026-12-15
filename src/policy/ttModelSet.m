@@ -6,6 +6,9 @@ function V = ttModelSet(which)
 %   V = ttModelSet('early')       the three actors with the early component also moving
 %   V = ttModelSet('signals')     learning signal x rule grid on the timed location (no history)
 %   V = ttModelSet('extended')    core plus the post-reward state, margin, two-rate and two-lag variants
+%   V = ttModelSet('covariates')  threshold-tracking actor with a learning early component: one rate
+%                                 and two rates, each without and with before-cue covariate terms
+%                                 on the timed location (ttCovariateNames("preCue7"))
 %
 %   Core set (family lnexp, early component fixed):
 %     static            timed fixed
@@ -44,6 +47,9 @@ switch which
         V{end+1} = {'family', 'lnexp', 'timed', 'historyLearn', 'early', 'fixed', 'rule', 'threshold', 'state', true};
         V{end+1} = {'family', 'lnexp', 'timed', 'historyLearn', 'early', 'fixed', 'rule', 'pg', 'nLags', 2};
         V{end+1} = {'family', 'lnexp', 'timed', 'historyLearn', 'early', 'fixed', 'rule', 'threshold', 'nLags', 2};
+    case 'covariates'
+        b = {'family', 'lnexp', 'timed', 'historyLearn', 'early', 'historyLearn', 'rule', 'threshold'};
+        V = {b, [b, {'covariates', "preCue7"}], [b, {'tieRates', false}], [b, {'tieRates', false, 'covariates', "preCue7"}]};
     otherwise
         error('ttModelSet:unknown', 'unknown set %s', which);
 end

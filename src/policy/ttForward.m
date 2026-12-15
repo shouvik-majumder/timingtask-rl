@@ -6,6 +6,9 @@ function out = ttForward(theta, B, model, opt)
 %
 %   B.tau lick times (s), B.R rewards (0/1). Per trial t after warmup, x_t = [1; log tau_{t-1..t-L}; r_{t-1..t-L}]:
 %     u_c(t) = W_c(t)' x_t (+ interaction, + state terms);  sigma_t = sigma exp(w_lsig' h_t + c_ssig s_t)
+%     u_z(t) = u_z(t) + C(t, :) b for a model with covariates, on every trial including warmup. C is
+%     B.C (n x model.nCov, transformed and centred) when present, and ttCovariateMatrix(B, model.cov)
+%     from the raw values B.cov, B.covNames otherwise
 %     lp_t = log p(tau_t | u(t), sigma_t), scores g_c(t)                                 (ttPolicy)
 %     delta_t = learning signal; the timed intercept is updated by model.rule, the history weights
 %     by model.wRule, the early channels by the policy gradient; s_{t+1} = lambda_s s_t + r_t
@@ -44,6 +47,7 @@ beta = model.beta; warm = model.warmup;
 wantPred = isfield(opt, 'predict') && opt.predict;
 ll = zeros(n, 1); U = zeros(n, nC); G = zeros(n, nC); S = zeros(n, nC); resp = zeros(n, 1); sigT = zeros(n, 1);
 delta = zeros(n, 1); rhoS = zeros(n, 1); Vs = zeros(n, 1); sS = zeros(n, 1); predMed = nan(n, 1); predML = nan(n, 1); pit = nan(n, 1);
+nCov = 0; if isfield(model, 'nCov') && model.nCov > 0, nCov = model.nCov; Cv = covariates(B, model, n); bCov = theta(model.iCov); bCov = bCov(:); end
 hLt = zeros(L, 1); hR = zeros(L, 1); rho = 0; V = 0; v = zeros(3, 1); st = 0;
 x0 = [1; zeros(nH, 1)]; zLo = log(0.03); zHi = log(8); kappa = 0.15;
 isBayes = any(strcmp(rule, 'bayes'));
@@ -51,6 +55,7 @@ if isBayes, bGrid = linspace(zLo, zHi, 120)'; logPost = zeros(120, 1); end
 for t = 1:n
     if t <= warm, x = x0; else, x = [1; hLt; hR]; end
     u = W * x;
+    if nCov > 0, u(1) = u(1) + Cv(t, :) * bCov; end
     if t > warm && wInt ~= 0, u(1) = u(1) + wInt * hLt(1) * hR(1); end
     if useState, u(1) = u(1) + c_sz * st; if ~isempty(iEll), u(iEll) = u(iEll) + c_spi * st; end, end
     if isBayes
@@ -110,4 +115,9 @@ if isBayes, S(:, 1) = [NaN; diff(U(:, 1))]; end
 out = struct('loglik', ll, 'totalLogLik', sum(ll), 'u', U, 'score', G, 'step', S, 'resp', resp, 'delta', delta, 'rho', rhoS, 'V', Vs, 's', sS, 'W', W, 'sigmaT', sigT, ...
     'predMedian', predMed, 'predMeanLog', predML, 'pit', pit, 'timedMedian', exp(U(:, 1)));
 if isfield(opt, 'llMask') && ~isempty(opt.llMask), out.totalLogLik = sum(ll(opt.llMask)); end
+end
+function C = covariates(B, model, n)
+% covariate matrix of the session: B.C when given, the transform of the raw values otherwise
+if isfield(B, 'C') && ~isempty(B.C), C = B.C; else, C = ttCovariateMatrix(B, model.cov); end
+if size(C, 1) ~= n || size(C, 2) ~= model.nCov, error('ttForward:covariates', 'covariate matrix is %d x %d, expected %d x %d', size(C, 1), size(C, 2), n, model.nCov); end
 end

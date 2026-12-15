@@ -4,11 +4,13 @@ function prior = ttPrior(model)
 %   prior = ttPrior(model)
 %
 %   Penalty 0.5 * sum(w .* (theta - mu).^2). prior.wMin / wMax bound the precisions during the
-%   empirical-Bayes updates of ttFitAnimal.
+%   empirical-Bayes updates of ttFitAnimal. Covariate coefficients (model.iCov) have mean 0 and
+%   precision 1.
 n = model.nParam; mu = zeros(n, 1); w = ones(n, 1);
 for i = 1:n
     nm = model.names{i};
-    if startsWith(nm, 'b_z1'),       mu(i) = log(0.3); w(i) = 0.5;
+    if isfield(model, 'iCov') && any(model.iCov == i), mu(i) = 0; w(i) = 1;
+    elseif startsWith(nm, 'b_z1'),       mu(i) = log(0.3); w(i) = 0.5;
     elseif startsWith(nm, 'b_z'),    mu(i) = log(0.7); w(i) = 0.5;
     elseif startsWith(nm, 'b_logr'), mu(i) = 0;        w(i) = 0.5;
     elseif startsWith(nm, 'b_ell'),  mu(i) = -1;       w(i) = 1;
