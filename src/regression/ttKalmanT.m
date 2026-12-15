@@ -1,7 +1,8 @@
-function K = ttKalmanT(y, X, v, b0, p0, s2, nu)
+function K = ttKalmanT(y, X, v, b0, p0, s2, nu, keepP)
 %TTKALMANT  Filter for a linear regression with random-walk coefficients and Student-t or Laplace observation noise.
 %
 %   K = ttKalmanT(y, X, v, b0, p0, s2, nu)
+%   K = ttKalmanT(y, X, v, b0, p0, s2, nu, true)     also the coefficient covariances
 %
 %   Model, trial t = 1..n, d regressors:
 %     y_t = X(t,:) * b_t + e_t,          e_t ~ Student t, nu degrees of freedom, scale sqrt(s2)
@@ -22,18 +23,22 @@ function K = ttKalmanT(y, X, v, b0, p0, s2, nu)
 %   K.lp     n x 1, log predictive density of y_t (Student t with scale sqrt(s2 f_t))
 %   K.ll     sum of lp over observed trials.  K.n  number of observed trials.
 %   K.w      n x 1, weights.  K.bPred, K.bFilt as in ttKalman.
-[n, d] = size(X); v = v(:); b = b0(:); if isscalar(p0), p0 = p0 * ones(d, 1); end
+%   K.PPred, K.PFilt  d x d x n, covariance of b_t divided by s2 before and after the update of trial t
+%            (keepP true), computed with the weights held fixed.
+if nargin < 8, keepP = false; end
+[n, d] = size(X); v = v(:); b = b0(:); if isscalar(p0), p0 = p0 * ones(d, 1); end, if keepP, PP = zeros(d, d, n); PF = zeros(d, d, n); end
 P = diag(p0(:)); Q = diag(v); pred = nan(n, 1); f = nan(n, 1); e = nan(n, 1); lp = nan(n, 1); w = nan(n, 1); bPred = nan(n, d); bFilt = nan(n, d);
 lap = nu == 0; if lap, c = -log(2 * sqrt(s2 / 2)); else, c = gammaln((nu + 1) / 2) - gammaln(nu / 2) - 0.5 * log(nu * pi * s2); end
 for t = 1:n
-    P = P + Q; x = X(t, :)'; Px = P * x; f0 = x' * Px; pt = x' * b; pred(t) = pt; f(t) = f0 + 1; bPred(t, :) = b';
+    P = P + Q; x = X(t, :)'; Px = P * x; f0 = x' * Px; pt = x' * b; pred(t) = pt; f(t) = f0 + 1; bPred(t, :) = b'; if keepP, PP(:, :, t) = P; end
     if ~isnan(y(t))
         et = y(t) - pt; e(t) = et; u = et^2 / (s2 * (f0 + 1));
         if lap, lp(t) = c - 0.5 * log(f0 + 1) - sqrt(2 * u); wt = min(10, sqrt(2 / max(u, 1e-12))); else, lp(t) = c - 0.5 * log(f0 + 1) - (nu + 1) / 2 * log1p(u / nu); wt = (nu + 1) / (nu + u); end
         w(t) = wt; g = Px / (f0 + 1 / wt); b = b + g * et; P = P - g * Px'; P = (P + P') / 2;
     end
-    bFilt(t, :) = b';
+    bFilt(t, :) = b'; if keepP, PF(:, :, t) = P; end
 end
 ok = ~isnan(e);
 K = struct('pred', pred, 'f', f, 'e', e, 'lp', lp, 'll', sum(lp(ok)), 'n', sum(ok), 'w', w, 'bPred', bPred, 'bFilt', bFilt);
+if keepP, K.PPred = PP; K.PFilt = PF; end
 end

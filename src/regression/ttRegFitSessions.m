@@ -1,15 +1,18 @@
 function [P, S, settings] = ttRegFitSessions(Bs, varargin)
-%TTREGFITSESSIONS  Dynamic regression of lick time on trial history, filtered causally through every session.
+%TTREGFITSESSIONS  Dynamic regression of lick time on trial history and trial covariates, filtered causally through every session.
 %
 %   [P, S, settings] = ttRegFitSessions(Bs)
 %   [P, S, settings] = ttRegFitSessions(Bs, 'model', "TR2_log_t", 'settings', "self", 'selfTrials', "first70")
 %   [P, S, settings] = ttRegFitSessions(Bs, 'model', ttRegModel("TR2_mix", 'which', "none"), 'groups', G)
+%   [P, S, settings] = ttRegFitSessions(Bs, 'model', ttRegModel("TR2_mix", 'covariates', "preCue"), 'settings', "pooled")
+%   [P, S, settings] = ttRegFitSessions(Bs, 'settings', "crossfold", 'fitTrials', "first70")
 %   [P, S] = ttRegFitSessions(Bs, 'useSettings', settings(1))
 %
 %   Bs is a cell array (as from ttSessionBlocks) or a struct array of sessions with fields tau (lick
 %   time, s), R (reward, 0/1), and optionally delay (s), trialNum, session, sessionIndex, phase,
-%   animal. Trials without a finite positive lick time are dropped. Sessions with fewer than 30
-%   remaining trials are skipped.
+%   animal, and for a model with covariates cov (raw covariate values, one column per covariate) and
+%   covNames (ttSessionBlocks). Trials without a finite positive lick time are dropped. Sessions with
+%   fewer than 'minTrials' (default 30) remaining trials are skipped.
 %
 %   Model (ttRegModel, default "TR2_mix"): y_t = x_t' b_t + noise with y the log lick time (or the
 %   lick time in s), x_t = [bias; regressors of trial history at lags 1..L], regressors centred and
@@ -21,6 +24,15 @@ function [P, S, settings] = ttRegFitSessions(Bs, varargin)
 %   coefficients are constant, and the lick is drawn from a log-normal component with median
 %   exp(x_t' b_t) with probability 1 - w and from an exponential component with rate r otherwise.
 %   "TR2_log_t": the same regressors with Student-t noise on log lick time.
+%   Covariates (ttRegModel 'covariates'): the transformed covariates of trial t (ttCovariateMatrix)
+%   are appended to x_t. Their coefficients are constant within the session, start at the
+%   least-squares estimate of the pooled fitting trials and share the prior variance of the history
+%   coefficients. With 'scaling' "session" (the default with covariates) every regressor other than
+%   the bias is centred on its mean over the design rows of the session and keeps its units, and
+%   undefined values are set to 0 after centring. The centring constants of a session are computed
+%   from all its design rows, so a prediction uses the earlier trials, the settings and these
+%   constants. With 'fitTrials' "first70" (or 'selfTrials' "first70") they are computed from the
+%   design rows of the fitting trials of the session. No regressor carries the delay of any trial.
 %
 %   Settings: regressor centring and scaling (mu, sd), starting coefficients b0 (least squares on the
 %   pooled fitting trials, for the two-component model then weighted least squares with the posterior
@@ -42,6 +54,13 @@ function [P, S, settings] = ttRegFitSessions(Bs, varargin)
 %                  the first scored trial of the last 30 % only, so that ll30, mae30 and rLog30 are
 %                  held out. "all" (default) fits on the whole session.
 %     "auto"       (default) "crossfold" for groups with 2 or more sessions, "self" otherwise.
+%     "pooled"     per group, settings fitted on all sessions of the group and applied to the same
+%                  sessions.
+%   'fitTrials'    "all" (default) or "first70". With "first70", in every mode, the sessions that
+%                  supply the settings enter the fit with their fitting trials only: the first
+%                  max(23, round(0.7 n)) of the n trials with a lick, which are the trials before the
+%                  first scored trial of the last 30 %. The filter then runs through all trials of
+%                  every session, so that ll30, mae30 and rLog30 score trials that entered no fit.
 %   'groups'       one label per session for "crossfold". Default: animal and phase fields.
 %   'useSettings'  one element of a settings output, applied to every session without fitting.
 %
@@ -53,8 +72,12 @@ function [P, S, settings] = ttRegFitSessions(Bs, varargin)
 %   density of the lick time in s), err (log lickTime - log pred), bias (bias term before the trial,
 %   log s or s), biasPost (after the trial), biasStep (biasPost - bias), longBlock (trial in the
 %   long-delay block of a two-delay session), coef (n x d coefficients before the trial in design
-%   order, fitting-scale units per SD of the regressor).
-%   Design order: bias, then for each lag the regressors in the order T, R, I, then drive regressors.
+%   order, fitting-scale units per SD of the regressor, or per unit with 'scaling' "session"),
+%   biasSD (posterior SD of the bias term before the trial given the settings), biasSmooth and
+%   biasSmoothSD (bias term given all trials of the session and its SD, ttKalmanSmooth), pit
+%   (predictive CDF at the observed lick time).
+%   Design order: bias, then for each lag the regressors in the order T, R, I, then drive regressors,
+%   then covariates.
 %   Block "bias": bias short, bias long, history. Block "all": bias short, history short, bias long,
 %   history long.
 %   S, one row per session: session, sessionIndex, phase, animal, group, model, settingsMode,
@@ -67,29 +90,37 @@ function [P, S, settings] = ttRegFitSessions(Bs, varargin)
 %   rComp (correlation of w with qExp), wEnd, rateEnd, startGap (difference of the objective between
 %   the two starts), the settings p0Bias, p0Hist, vBias, s2, nu, wExp (exponential weight at the
 %   start of the session, or at average history in the short block for mix "hist"), rateExp, nW, nR,
-%   and settingsJson.
+%   and settingsJson. Coefficients of the session: coefNames (1 x d: bias, T<lag>, R<lag>, I<lag>,
+%   drive names, covariate names without the prefix preCue_), coef (1 x d, filtered coefficients
+%   after the last trial), coefSD (1 x d, their posterior SD given the settings, sqrt(s2 diag(P))),
+%   coefCentre (1 x d, the constant subtracted from each regressor, 0 for the bias), coefScale
+%   (1 x d, the divisor of each regressor, 1 with 'scaling' "session") and biasSmoothMean (session
+%   mean of the smoothed bias).
 %   settings, one element per fit: model, mode, group, fitSessions, applySessions, nFitRows, p0, v,
 %   s2, nu, eta, rate, nW, nR, gap, objective, info (mu, sd, b0, biasCols).
-p = inputParser; p.addParameter('model', "TR2_mix", @(x) isstruct(x) || isstring(x) || ischar(x)); p.addParameter('settings', "auto", @(x) ismember(string(x), ["auto", "self", "crossfold"]));
+p = inputParser; p.addParameter('model', "TR2_mix", @(x) isstruct(x) || isstring(x) || ischar(x)); p.addParameter('settings', "auto", @(x) ismember(string(x), ["auto", "self", "crossfold", "pooled"]));
 p.addParameter('groups', [], @(x) isempty(x) || isstring(x) || iscellstr(x) || iscategorical(x)); p.addParameter('selfTrials', "all", @(x) ismember(string(x), ["all", "first70"]));
-p.addParameter('useSettings', [], @(x) isempty(x) || (isstruct(x) && isscalar(x))); p.addParameter('verbose', false, @islogical); p.parse(varargin{:}); o = p.Results;
+p.addParameter('useSettings', [], @(x) isempty(x) || (isstruct(x) && isscalar(x))); p.addParameter('verbose', false, @islogical); p.addParameter('minTrials', 30, @isnumeric);
+p.addParameter('fitTrials', "all", @(x) ismember(string(x), ["all", "first70"])); p.parse(varargin{:}); o = p.Results; trAll = string(o.fitTrials) == "first70";
 sp = o.model; if ~isstruct(sp), sp = ttRegModel(sp); end
+if ~isfield(sp, 'cov'), sp.cov = strings(1, 0); sp.scaling = "pooled"; end
 if isstruct(Bs), Bs = num2cell(Bs); end
 nS = numel(Bs); ses = cell(nS, 1); name = strings(nS, 1); sIdx = nan(nS, 1); ph = strings(nS, 1); an = strings(nS, 1); keep = true(nS, 1);
 for s = 1:nS
     B = Bs{s}; tau = B.tau(:); ok = isfinite(tau) & tau > 0; n = numel(tau);
     dl = nan(n, 1); if isfield(B, 'delay') && numel(B.delay) == n, dl = B.delay(:); end
     tn = (1:n)'; if isfield(B, 'trialNum') && numel(B.trialNum) == n, tn = B.trialNum(:); end
-    ses{s} = struct('y', tau(ok), 'R', 2 * double(B.R(ok) > 0) - 1, 'dl', dl(ok), 'tnum', tn(ok));
+    Z = zeros(n, 0); if ~isempty(sp.cov), [~, ~, Z] = ttCovariateMatrix(B, sp.cov); end
+    ses{s} = struct('y', tau(ok), 'R', 2 * double(B.R(ok) > 0) - 1, 'dl', dl(ok), 'tnum', tn(ok), 'Z', Z(ok, :));
     name(s) = fieldOr(B, 'session', sprintf('session%d', s)); sIdx(s) = fieldOr(B, 'sessionIndex', s); ph(s) = fieldOr(B, 'phase', ""); an(s) = fieldOr(B, 'animal', "");
-    if sum(ok) < 30, keep(s) = false; warning('ttRegFitSessions:short', 'session %s skipped: %d trials with a lick', name(s), sum(ok)); end
+    if sum(ok) < o.minTrials, keep(s) = false; warning('ttRegFitSessions:short', 'session %s skipped: %d trials with a lick', name(s), sum(ok)); end
 end
 if isempty(o.groups), grp = an + "|" + ph; else, grp = string(o.groups(:)); end
 ses = ses(keep); name = name(keep); sIdx = sIdx(keep); ph = ph(keep); an = an(keep); grp = grp(keep); nS = numel(ses);
 % jobs: settings fitted on train sessions, applied to test sessions
 jobs = {};
 if ~isempty(o.useSettings)
-    jobs{1} = struct('train', [], 'test', (1:nS)', 'mode', "given", 'group', "", 'truncate', false);
+    jobs{1} = struct('train', [], 'test', (1:nS)', 'mode', "given", 'group', "", 'truncate', trAll);
 else
     [gi, gl] = findgroups(grp);
     for i = 1:numel(gl)
@@ -98,9 +129,11 @@ else
         if md == "crossfold"
             if ns < 2, error('ttRegFitSessions:crossfold', 'group %s has %d session, crossfold needs 2 or more', gl(i), ns); end
             fold = 1 + mod((1:ns)', 2);
-            for f = 1:2, jobs{end+1} = struct('train', k(fold ~= f), 'test', k(fold == f), 'mode', md, 'group', gl(i), 'truncate', false); end %#ok<AGROW>
+            for f = 1:2, jobs{end+1} = struct('train', k(fold ~= f), 'test', k(fold == f), 'mode', md, 'group', gl(i), 'truncate', trAll); end %#ok<AGROW>
+        elseif md == "pooled"
+            jobs{end+1} = struct('train', k, 'test', k, 'mode', md, 'group', gl(i), 'truncate', trAll); %#ok<AGROW>
         else
-            for s = k', jobs{end+1} = struct('train', s, 'test', s, 'mode', md, 'group', gl(i), 'truncate', string(o.selfTrials) == "first70"); end %#ok<AGROW>
+            for s = k', jobs{end+1} = struct('train', s, 'test', s, 'mode', md, 'group', gl(i), 'truncate', trAll || string(o.selfTrials) == "first70"); end %#ok<AGROW>
         end
     end
 end
@@ -136,40 +169,46 @@ function out = runJob(J, ses, sp, given)
 if J.mode == "given"
     h = given;
 else
-    y = cell(numel(J.train), 1); R = y; dl = y;
+    y = cell(numel(J.train), 1); R = y; dl = y; Z = y;
     for i = 1:numel(J.train)
         q = ses{J.train(i)}; n = numel(q.y); m = n;
         if J.truncate, m = max(24, round(0.7 * n) + 1) - 1; end
-        y{i} = q.y(1:m); R{i} = q.R(1:m); dl{i} = q.dl(1:m);
+        y{i} = q.y(1:m); R{i} = q.R(1:m); dl{i} = q.dl(1:m); Z{i} = q.Z(1:m, :);
     end
-    if sp.noise == "mix", h = fitMix(y, R, dl, sp); else, h = fitOne(y, R, dl, sp); end
+    if sp.noise == "mix", h = fitMix(y, R, dl, Z, sp); else, h = fitOne(y, R, dl, Z, sp); end
 end
 out = struct('h', h, 'trials', {cell(numel(J.test), 1)}, 'rows', {cell(numel(J.test), 1)});
 for i = 1:numel(J.test)
-    [out.trials{i}, out.rows{i}] = applySettings(h, sp, ses{J.test(i)});
+    [out.trials{i}, out.rows{i}] = applySettings(h, sp, ses{J.test(i)}, J.truncate);
 end
 end
 
-function [tr, row] = applySettings(h, sp, q)
-[X, yy, ~, idx, z] = regDesign(q.y, q.R, q.dl, sp, h.info); ys = q.y(idx); n = numel(yy); isLog = sp.scale == "log";
+function [tr, row] = applySettings(h, sp, q, trunc)
+% trunc: the centring constants of 'scaling' "session" come from the fitting trials of the session
+nc = []; if trunc, nc = max(24, round(0.7 * numel(q.y)) + 1) - 1; end
+[X, yy, ~, idx, z, cm, cs] = regDesign(q.y, q.R, q.dl, q.Z, sp, h.info, nc); ys = q.y(idx); n = numel(yy); isLog = sp.scale == "log";
 switch sp.noise
     case "mix"
-        Z = zmat(X, z, sp.mix); w0 = 1 ./ (1 + exp(-Z * h.eta(:))); w0 = min(max(w0, 1e-4), 0.95);
-        K = ttKalmanMix(yy, X, h.v, h.info.b0, h.p0, h.s2, w0, h.rate, ys, h.nW, h.nR); pv = h.s2 * K.f; lp = K.lp - yy;
+        Zw = zmat(X, z, sp.mix); w0 = 1 ./ (1 + exp(-Zw * h.eta(:))); w0 = min(max(w0, 1e-4), 0.95);
+        K = ttKalmanMix(yy, X, h.v, h.info.b0, h.p0, h.s2, w0, h.rate, ys, h.nW, h.nR, true); pv = h.s2 * K.f; lp = K.lp - yy;
         pt = exp(K.pred); pmn = (1 - K.w) .* exp(K.pred + pv / 2) + K.w ./ K.rate; pd = mixMedian(K.pred, sqrt(pv), K.w, K.rate); qe = 1 - K.q; w = K.w; rt = K.rate;
+        pit = (1 - K.w) .* 0.5 .* erfc(-K.e ./ sqrt(2 * pv)) + K.w .* (1 - exp(-K.rate .* ys));
     case "gauss"
-        K = ttKalman(yy, X, h.v, h.info.b0, h.p0); pv = h.s2 * K.f; lp = -0.5 * (log(2 * pi * pv) + K.e.^2 ./ pv);
+        K = ttKalman(yy, X, h.v, h.info.b0, h.p0, true); pv = h.s2 * K.f; lp = -0.5 * (log(2 * pi * pv) + K.e.^2 ./ pv); pit = 0.5 * erfc(-K.e ./ sqrt(2 * pv));
     otherwise
-        K = ttKalmanT(yy, X, h.v, h.info.b0, h.p0, h.s2, h.nu); lp = K.lp; pv = h.s2 * K.f;
+        K = ttKalmanT(yy, X, h.v, h.info.b0, h.p0, h.s2, h.nu, true); lp = K.lp; pv = h.s2 * K.f; u = K.e ./ sqrt(pv);
+        if h.nu == 0, pit = 0.5 * exp(-sqrt(2) * abs(u)); pit(u > 0) = 1 - pit(u > 0); else, pit = tcdf(u, h.nu); end
 end
 if sp.noise ~= "mix"
     if isLog, pd = exp(K.pred); pmn = exp(K.pred + pv / 2); lp = lp - log(ys); else, pd = K.pred; pmn = K.pred; end
     pt = pd; w = zeros(n, 1); rt = nan(n, 1); qe = zeros(n, 1);
 end
 bc = h.info.biasCols; bias = sum(X(:, bc) .* K.bPred(:, bc), 2); bpost = sum(X(:, bc) .* K.bFilt(:, bc), 2);
+[bS, PS] = ttKalmanSmooth(K); bsm = sum(X(:, bc) .* bS(:, bc), 2); sdp = nan(n, 1); sds = nan(n, 1);
+for t = 1:n, xb = X(t, bc)'; sdp(t) = sqrt(h.s2 * (xb' * K.PPred(bc, bc, t) * xb)); sds(t) = sqrt(h.s2 * max(xb' * PS(bc, bc, t) * xb, 0)); end
 err = log(ys) - log(max(pd, realmin)); err(pd <= 0) = NaN;
-tr = table(q.tnum(idx), ys, pd, pmn, pv, pt, w, rt, qe, lp, err, bias, bpost, bpost - bias, z, K.bPred, ...
-    'VariableNames', {'trialNum', 'lickTime', 'pred', 'predMean', 'predVar', 'predTimed', 'w', 'rate', 'qExp', 'logLik', 'err', 'bias', 'biasPost', 'biasStep', 'longBlock', 'coef'});
+tr = table(q.tnum(idx), ys, pd, pmn, pv, pt, w, rt, qe, lp, err, bias, bpost, bpost - bias, z, K.bPred, sdp, bsm, sds, pit, ...
+    'VariableNames', {'trialNum', 'lickTime', 'pred', 'predMean', 'predVar', 'predTimed', 'w', 'rate', 'qExp', 'logLik', 'err', 'bias', 'biasPost', 'biasStep', 'longBlock', 'coef', 'biasSD', 'biasSmooth', 'biasSmoothSD', 'pit'});
 k = (21:n)'; k3 = (max(21, round(0.7 * numel(q.y)) + 1 - idx(1) + 1):n)';
 e = ys(k) - pd(k); e0 = ys(k) - mean(ys(k)); r = NaN; rl = NaN; if numel(k) > 5 && std(pd(k)) > 0, r = corr(pd(k), ys(k)); rl = corr(pd(k), log(ys(k))); end
 rl3 = NaN; if numel(k3) > 5 && std(pd(k3)) > 0, rl3 = corr(pd(k3), log(ys(k3))); end
@@ -177,10 +216,25 @@ rc = NaN; if numel(k) > 5 && std(w(k)) > 1e-9, rc = corr(w(k), qe(k)); end
 row = table(numel(q.y), n, mean(lp(k)), median(abs(e)), mean(abs(e)), r, rl, 1 - median(abs(e)) / median(abs(e0)), 1 - median(abs(e)) / median(abs(ys(k) - median(ys(k)))), ...
     1 - sum((ys(k) - pmn(k)).^2) / sum(e0.^2), numel(k), mean(lp(k3)), median(abs(ys(k3) - pd(k3))), rl3, numel(k3), median(abs(ys(k) - pt(k))), mean(w(k)), mean(qe(k)), rc, w(end), rt(end), ...
     'VariableNames', {'nTrials', 'nRows', 'll', 'mae', 'meanAbs', 'r', 'rLog', 'madExplained', 'madExplainedMed', 'r2', 'nScored', 'll30', 'mae30', 'rLog30', 'nScored30', 'maeTimed', 'meanW', 'meanQexp', 'rComp', 'wEnd', 'rateEnd'});
+row.coefNames = coefNames(sp); row.coef = K.bFilt(end, :); row.coefSD = sqrt(h.s2 * max(diag(K.PFilt(:, :, end)), 0))'; row.coefCentre = cm; row.coefScale = cs; row.biasSmoothMean = mean(bsm);
 end
 
-function [X, yy, raw, idx, z] = regDesign(y, R, dl, sp, info)
-% rows are trials max(4, L + 1)..n, so that models with up to 3 lags score the same trials
+function nm = coefNames(sp)
+% names of the design columns in design order
+h = strings(1, 0); lt = ["T", "R", "I"]; use = [contains(sp.reg, "T"), contains(sp.reg, "R"), contains(sp.reg, "I")];
+if sp.reg ~= "none", for l = 1:sp.L, h = [h, lt(use) + l]; end, end %#ok<AGROW>
+switch sp.drive, case "none", case "cumR2", h = [h, "cumRewarded", "cumUnrewarded"]; otherwise, h = [h, sp.drive]; end
+h = [h, erase(sp.cov, "preCue_")];
+switch sp.block
+    case "none", nm = ["bias", h];
+    case "bias", nm = ["biasShort", "biasLong", h];
+    case "all",  nm = ["biasShort", h + "_short", "biasLong", h + "_long"];
+end
+end
+
+function [X, yy, raw, idx, z, cm, cs] = regDesign(y, R, dl, Z, sp, info, nc)
+% rows are trials max(4, L + 1)..n, so that models with up to 3 lags score the same trials. nc: last trial that
+% enters the centring constants of 'scaling' "session" (default: all trials)
 n = numel(y); idx = (max(4, sp.L + 1):n)'; yt = y; if sp.scale == "log", yt = log(y); end
 yy = yt(idx); raw = zeros(numel(idx), 0); use = [contains(sp.reg, "T"), contains(sp.reg, "R"), contains(sp.reg, "I")];
 if sp.reg ~= "none"
@@ -191,24 +245,34 @@ switch sp.drive
     case "cumR2", c1 = cumsum(R > 0); c2 = cumsum(R < 0); raw = [raw, c1(idx - 1), c2(idx - 1)];
     case {"leak5", "leak20", "leak50"}, tc = double(erase(sp.drive, "leak")); c = filter(1, [1, -(1 - 1 / tc)], R); raw = [raw, c(idx - 1)];
 end
+if ~isempty(sp.cov), raw = [raw, Z(idx, :)]; end
 z = false(numel(idx), 1); if max(dl) - min(dl) > 0.2, z = dl(idx) > (min(dl) + max(dl)) / 2; end
-X = [];
+X = []; cm = []; cs = [];
 if ~isempty(info)
-    Hs = (raw - info.mu) ./ info.sd; z1 = double(z); z0 = 1 - z1;
+    if sp.scaling == "session"
+        % centred on the mean over the design rows of the session, own units, undefined values at the mean
+        cr = true(numel(idx), 1); if nargin > 6 && ~isempty(nc), cr = idx <= nc; end
+        mu = mean(raw(cr, :), 1, 'omitnan'); mu(isnan(mu)) = 0; if isempty(raw), mu = zeros(1, 0); end, sd = ones(size(mu)); Hs = raw - mu; Hs(isnan(Hs)) = 0;
+    else
+        mu = info.mu; sd = info.sd; Hs = (raw - mu) ./ sd; if ~isempty(sp.cov), Hs(isnan(Hs)) = 0; end
+    end
+    z1 = double(z); z0 = 1 - z1;
     switch sp.block
-        case "none", X = [ones(numel(idx), 1), Hs];
-        case "bias", X = [z0, z1, Hs];
-        case "all",  X = [z0, Hs .* z0, z1, Hs .* z1];
+        case "none", X = [ones(numel(idx), 1), Hs]; cm = [0, mu]; cs = [1, sd];
+        case "bias", X = [z0, z1, Hs]; cm = [0, 0, mu]; cs = [1, 1, sd];
+        case "all",  X = [z0, Hs .* z0, z1, Hs .* z1]; cm = [0, mu, 0, mu]; cs = [1, sd, 1, sd];
     end
 end
 end
 
-function [info, X, yy, Xa, ya, lay] = prepare(y, R, dl, sp)
+function [info, X, yy, Xa, ya, lay] = prepare(y, R, dl, Z, sp)
 % regressor scaling and least-squares starting coefficients from the pooled fitting sessions
 ns = numel(y); raw = cell(ns, 1); yy = cell(ns, 1); X = cell(ns, 1);
-for s = 1:ns, [~, yy{s}, raw{s}] = regDesign(y{s}, R{s}, dl{s}, sp, []); end
-A = vertcat(raw{:}); info.mu = mean(A, 1); info.sd = std(A, 0, 1); info.sd(info.sd == 0) = 1; if isempty(A), info.mu = zeros(1, 0); info.sd = zeros(1, 0); end, if ~sp.centre, info.mu = zeros(size(info.mu)); end
-for s = 1:ns, X{s} = regDesign(y{s}, R{s}, dl{s}, sp, info); end
+for s = 1:ns, [~, yy{s}, raw{s}] = regDesign(y{s}, R{s}, dl{s}, Z{s}, sp, []); end
+A = vertcat(raw{:}); info.mu = mean(A, 1); info.sd = std(A, 0, 1);
+if any(isnan(A(:))), info.mu = mean(A, 1, 'omitnan'); info.sd = std(A, 0, 1, 'omitnan'); info.mu(isnan(info.mu)) = 0; info.sd(isnan(info.sd)) = 1; end
+info.sd(info.sd == 0) = 1; if isempty(A), info.mu = zeros(1, 0); info.sd = zeros(1, 0); end, if ~sp.centre, info.mu = zeros(size(info.mu)); end
+for s = 1:ns, X{s} = regDesign(y{s}, R{s}, dl{s}, Z{s}, sp, info); end
 Xa = vertcat(X{:}); ya = vertcat(yy{:}); d = size(Xa, 2); dh = size(A, 2); info.b0 = (Xa' * Xa + 1e-6 * eye(d)) \ (Xa' * ya);
 switch sp.block
     case "none", info.biasCols = 1; lay = [1, 1 + (1:dh)];
@@ -219,14 +283,14 @@ end
 bc = info.biasCols; em = all(Xa(:, bc) == 0, 1); if any(em) && ~all(em), info.b0(bc(em)) = mean(info.b0(bc(~em))); end
 end
 
-function h = fitOne(y, R, dl, sp)
+function h = fitOne(y, R, dl, Z, sp)
 % one-component model: maximum likelihood of the one-step-ahead predictions, fminsearch, two starts
-ns = numel(y); [info, X, yy, Xa, ya, lay] = prepare(y, R, dl, sp); d = size(Xa, 2);
+ns = numel(y); [info, X, yy, Xa, ya, lay] = prepare(y, R, dl, Z, sp); d = size(Xa, 2);
 switch sp.which
     case "none", grp = zeros(d, 1);
     case "bias", grp = double(lay(:) == 1);
     case "all",  grp = lay(:);
-    case "hist", grp = lay(:) - 1;
+    case "hist", grp = lay(:) - 1; grp(lay(:) > max(lay) - numel(sp.cov)) = 0;      % covariate coefficients stay constant
 end
 nG = max(grp); rob = sp.noise ~= "gauss"; lap = sp.noise == "laplace"; fv = [inf inf]; tb = []; s0 = var(ya - Xa * info.b0);
 for a = 1:2
@@ -252,13 +316,13 @@ end
     end
 end
 
-function h = fitMix(y, R, dl, sp)
+function h = fitMix(y, R, dl, Z, sp)
 % two-component model: penalised maximum likelihood of the one-step-ahead predictions, fminsearch
-ns = numel(y); [info, X, yy, Xa, ya] = prepare(y, R, dl, sp); d = size(Xa, 2); zz = cell(ns, 1); ts = cell(ns, 1);
-for s = 1:ns, [~, ~, ~, idx, zz{s}] = regDesign(y{s}, R{s}, dl{s}, sp, info); ts{s} = y{s}(idx); end
+ns = numel(y); [info, X, yy, Xa, ya] = prepare(y, R, dl, Z, sp); d = size(Xa, 2); zz = cell(ns, 1); ts = cell(ns, 1);
+for s = 1:ns, [~, ~, ~, idx, zz{s}] = regDesign(y{s}, R{s}, dl{s}, Z{s}, sp, info); ts{s} = y{s}(idx); end
 s0 = var(ya - Xa * info.b0); r00 = 1 / mean(vertcat(ts{:}));
 os = @(k) optimset('Display', 'off', 'MaxFunEvals', k, 'MaxIter', k, 'TolX', 1e-3, 'TolFun', 1e-3);
-switch sp.which, case "bias", vi = 1; case "hist", vi = 2:d; case "none", vi = []; otherwise, vi = 1:d; end, nV = numel(vi);
+switch sp.which, case "bias", vi = 1; case "hist", vi = 2:d - numel(sp.cov); case "none", vi = []; otherwise, vi = 1:d; end, nV = numel(vi);
 mode = "const"; nE = 1; fv = [inf inf]; tb = [];
 for a = 1:2
     t0 = [0, log(0.1), log(10^(-2 * a)) * ones(1, nV), log(0.5 * s0), log(0.1 * (2 * a - 1) / (1 - 0.1 * (2 * a - 1))), log(r00)];

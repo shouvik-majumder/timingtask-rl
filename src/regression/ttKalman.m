@@ -20,6 +20,8 @@ function K = ttKalman(y, X, v, b0, p0, smooth)
 %            is -0.5 * (sum(S1) + N log s2 + N (1 + log 2 pi)), N = sum(n).
 %   K.bPred  n x d, E[b_t | y_1..y_(t-1)].  K.bFilt  n x d, E[b_t | y_1..y_t].
 %   K.bSmooth n x d, E[b_t | all y], and K.fit = sum(X .* bSmooth, 2), when smooth is true.
+%   K.PPred, K.PFilt  d x d x n, covariance of b_t divided by s2 before and after the update of trial t,
+%            when smooth is true.
 if nargin < 6, smooth = false; end
 [n, d] = size(X); v = v(:); b = b0(:); if isscalar(p0), p0 = p0 * ones(d, 1); end
 P = diag(p0(:)); Q = diag(v); pred = nan(n, 1); f = nan(n, 1); e = nan(n, 1); bPred = nan(n, d); bFilt = nan(n, d);
@@ -39,6 +41,6 @@ if smooth
     for t = n-1:-1:1
         J = PF(:, :, t) / PP(:, :, t + 1); bs(t, :) = bFilt(t, :) + (J * (bs(t + 1, :)' - bPred(t + 1, :)'))';
     end
-    K.bSmooth = bs; K.fit = sum(X .* bs, 2);
+    K.bSmooth = bs; K.fit = sum(X .* bs, 2); K.PPred = PP; K.PFilt = PF;
 end
 end

@@ -1,8 +1,9 @@
-function K = ttKalmanMix(y, X, v, b0, p0, s2, w0, r0, tsec, nW, nR)
+function K = ttKalmanMix(y, X, v, b0, p0, s2, w0, r0, tsec, nW, nR, keepP)
 %TTKALMANMIX  Filter for a regression with random-walk coefficients and a log-normal + exponential observation model.
 %
 %   K = ttKalmanMix(y, X, v, b0, p0, s2, w0, r0, tsec)
 %   K = ttKalmanMix(y, X, v, b0, p0, s2, w0, r0, tsec, nW, nR)
+%   K = ttKalmanMix(y, X, v, b0, p0, s2, w0, r0, tsec, nW, nR, true)     also the coefficient covariances
 %
 %   Model, trial t = 1..n, d regressors, y = log lick time, tsec = lick time (s):
 %     with probability 1 - w_t:  y_t = X(t,:) * b_t + e_t,  e_t ~ N(0, s2)      (log-normal component)
@@ -27,12 +28,14 @@ function K = ttKalmanMix(y, X, v, b0, p0, s2, w0, r0, tsec, nW, nR)
 %   K.w, K.rate n x 1, weight and rate of the exponential component before the trial
 %   K.q      n x 1, posterior probability of the log-normal component
 %   K.bPred, K.bFilt as in ttKalman.
-if nargin < 10, nW = Inf; end, if nargin < 11, nR = Inf; end
+%   K.PPred, K.PFilt  d x d x n, covariance of b_t divided by s2 before and after the update of trial t
+%            (keepP true). ttKalmanSmooth takes these fields.
+if nargin < 10, nW = Inf; end, if nargin < 11, nR = Inf; end, if nargin < 12, keepP = false; end
 [n, d] = size(X); v = v(:); b = b0(:); if isscalar(p0), p0 = p0 * ones(d, 1); end, if isscalar(w0), w0 = w0 * ones(n, 1); end
 P = diag(p0(:)); Q = diag(v); pred = nan(n, 1); f = nan(n, 1); e = nan(n, 1); lp = nan(n, 1); q = nan(n, 1); w = nan(n, 1); rate = nan(n, 1); bPred = nan(n, d); bFilt = nan(n, d);
-c = -0.5 * log(2 * pi * s2); a = 0; N = 0; st = 0; fw = isinf(nW); fr = isinf(nR);
+c = -0.5 * log(2 * pi * s2); a = 0; N = 0; st = 0; fw = isinf(nW); fr = isinf(nR); if keepP, PP = zeros(d, d, n); PF = zeros(d, d, n); end
 for t = 1:n
-    P = P + Q; x = X(t, :)'; Px = P * x; ft = x' * Px + 1; pt = x' * b; pred(t) = pt; f(t) = ft; bPred(t, :) = b';
+    P = P + Q; x = X(t, :)'; Px = P * x; ft = x' * Px + 1; pt = x' * b; pred(t) = pt; f(t) = ft; bPred(t, :) = b'; if keepP, PP(:, :, t) = P; end
     if fw, wt = w0(t); else, wt = (nW * w0(t) + a) / (nW + N); end
     if fr, rt = r0; else, rt = (nR + a) / (nR / r0 + st); end
     w(t) = wt; rate(t) = rt;
@@ -42,8 +45,9 @@ for t = 1:n
         g = Px / ft; dl = g * et; b = b + qt * dl; P = P - qt * (g * Px') + qt * (1 - qt) * (dl * dl') / s2; P = (P + P') / 2;
         a = a + 1 - qt; N = N + 1; st = st + (1 - qt) * tsec(t);
     end
-    bFilt(t, :) = b';
+    bFilt(t, :) = b'; if keepP, PF(:, :, t) = P; end
 end
 ok = ~isnan(e);
 K = struct('pred', pred, 'f', f, 'e', e, 'lp', lp, 'll', sum(lp(ok)), 'n', sum(ok), 'w', w, 'rate', rate, 'q', q, 'bPred', bPred, 'bFilt', bFilt);
+if keepP, K.PPred = PP; K.PFilt = PF; end
 end
