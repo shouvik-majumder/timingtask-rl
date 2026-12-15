@@ -19,6 +19,36 @@ function ok = run_tests()
 %      dropFirst = 50, the first 50 trials are not fitted.
 %   9. ttFitAnimalAll on a simulated animal with 3 sessions (two in one phase): one result per
 %      session, regression settings crossfold within the phase of two sessions.
+%  10. Before-cue covariates of ttLoadSession on a constructed Bpod SessionData (values) and on a
+%      processed structure (NaN columns).
+%  11. Covariate coefficients of the regressions: a session simulated by ttRegSimulate with two
+%      covariates is refitted by ttStaticRegFit (both models) and by the dynamic regression, and
+%      the coefficients are recovered within tolerance. Pooled prior of ttStaticRegFit on three
+%      sessions. The smoothed bias correlates with the generating bias at least as the filtered one.
+%  12. Covariate coefficients of a policy model: a session simulated by ttSimulate with two
+%      covariate terms is refitted by ttFitSession and the coefficients are recovered.
+%  13. Calls of the form used before the covariate options: model names, specifications and the
+%      explicit model lists of ttFitSessionAll.
+%  14. ttFitSessionAll with the preset "all" on a session with covariates: one fit row per model,
+%      scores, coefficient SD, densities. ttFitDatasetAll on a simulated cohort of two animals:
+%      tables, group labels, files, resume.
+%  15. Scoring "split" of ttFitSessionAll: after a change of the lick time, outcome and covariates
+%      of the final trial, the predictions of all earlier trials under the fits on the first 70 %
+%      are unchanged (regressions and distribution exactly, the policy model within the tolerance
+%      of its optimiser), while the predictions of the whole-session fits change. Scoring "none"
+%      gives the scores of the whole-session fit on the last 30 %, and the per-trial columns and
+%      parameters are equal in both modes.
+%  16. Shuffle control on a session simulated with history and covariate effects: with 'shuffle'
+%      "all" the correlation of log predicted median with log lick time of the fits to the shuffled
+%      copy is near 0 while the session keeps it. "order" removes the history part and keeps the
+%      covariate part, "covariates" leaves the model without covariates unchanged and brings the
+%      model with covariates to it. Scoring "both" gives held-out scores near 0 for the copies.
+%  17. ttFitAnimalAll with scoring "both": score columns of the session and of the shuffled copies,
+%      wide columns of the summary.
+%  18. ttCollectFits: the session results saved in a folder and its subfolders collected into
+%      tables of sessions, trials, fits and parameters, a trial-table file as input of
+%      ttFitSessionAll, csv files, the same tables from a cell array of results, and an error
+%      that names the files when a session is saved twice.
 root = ttSetup(); ok = true;
 ok = check(ttGradCheck(false), 'ttGradCheck') && ok;
 ok = check(ttClassifyStage(0.1 * ones(200, 1), 200) == "cueAssociation", 'stage: cue association') && ok;
@@ -63,7 +93,7 @@ ok = check(height(Ss) == 6 && all(isfinite(Ss.ll30)) && all(Ss.mae30 > 0), 'stat
 Bw = ttRegSimulate('nTrials', 300, 'delay', [ones(150, 1); 2 * ones(150, 1)], 'session', "wrap1", 'seed', 5); Bw.tau(10) = NaN;
 t = ttFitSessionAll(Bw, 'nStarts', 1, 'verbose', false); F = t.fits; t = t.trials;
 cols = ["dist_pEarly", "dist_pEarlyBlock", "rl_static_timedMedian", "rl_policyGradient_step", "rl_threshold_est", "rl_threshold_piEarly", "reg_TR2_mix_pred", "reg_TR2_log_t_bias"];
-ok = check(height(t) == 300 && isequal(t.trialNum, (1:300)') && numel(unique(t.session + "|" + t.trialNum)) == 300 && all(ismember(cols, t.Properties.VariableNames)) && height(F) == 8 ...
+ok = check(height(t) == 300 && isequal(t.trialNum, (1:300)') && numel(unique(t.session + "|" + t.trialNum)) == 300 && all(ismember(cols, t.Properties.VariableNames)) && height(F) == 10 ...
     && isnan(t.rl_threshold_timedMedian(10)) && all(isfinite(t.rl_threshold_timedMedian(t.fitted))) && sum(isfinite(t.reg_TR2_mix_pred)) == 296, 'ttFitSessionAll: one row per trial, keys and columns') && ok;
 t = ttFitSessionAll(Bw, 'nStarts', 1, 'dropFirst', 50, 'verbose', false); t = t.trials;
 ok = check(height(t) == 300 && all(t.dropped(1:50)) && ~any(t.dropped(51:end)) && sum(t.fitted) == 250 && all(isnan(t.rl_threshold_timedMedian(1:50))) && all(isnan(t.dist_pEarly(1:50))) ...
@@ -72,6 +102,85 @@ Da = ttSimulateDataset('nAnimals', 1, 'seed', 2, 'schedule', struct('cue', 0, 'd
 Ra = ttFitAnimalAll(Da, 'SIM01', 'ebIter', 2, 'nStarts', 1, 'verbose', false);
 ok = check(numel(Ra.sessions) == 3 && height(Ra.summary) == 3 && height(Ra.trials) == 600 && all(cellfun(@(r) height(r.trials), Ra.sessions) == 200) ...
     && isequal(Ra.summary.reg_TR2_mix_settingsMode', ["crossfold" "crossfold" "self"]) && all(isfinite(Ra.trials.rl_threshold_timedMedian)), 'ttFitAnimalAll: 3 simulated sessions') && ok;
+SD.TrialStartTimestamp = [0 10 20 30]; SD.RawEvents.Trial{1}.States.StopLickingPre = [0.1 0.4; 0.6 1.0]; T = ttLoadSession(SD); cn = ttCovariateNames("all");
+want = [1 NaN 1 0.9 0.4 0.5 NaN NaN NaN NaN; 11 10 0 NaN NaN 8.3 NaN 1 8.5 1 / 8.5; 21 10 0 NaN NaN 18.3 NaN 0 10 0; 31 10 0 NaN NaN 9.2 NaN 0 9.2 0]; got = T{:, cellstr(cn)};
+ok = check(all(ismember(cn, T.Properties.VariableNames)) && ~ismember('preCue_trialInterval', T.Properties.VariableNames) && isequal(isnan(got), isnan(want)) && max(abs(got(~isnan(want)) - want(~isnan(want)))) < 1e-9, ...
+    'ttLoadSession: before-cue covariates of a Bpod SessionData') && ok;
+T = ttLoadSession(struct('numTrial', 5, 'Trial', struct('firstLickTime', [0.5 NaN 0.2 1.1 NaN], 'ResponseTypeVector', [1 2 0 1 3]), 'TrialSetting', struct('DelayPeriod', [0.4 0.4 0.4 0.4 0])));
+ok = check(all(ismember(cn, T.Properties.VariableNames)) && all(all(isnan(T{:, cellstr(cn)}))), 'ttLoadSession: covariate columns of a processed structure are NaN') && ok;
+cv = ["preCue_stopLickTimer", "preCue_nLicks"]; bT = [0.25 -0.2]; Bc = ttRegSimulate('nTrials', 900, 'seed', 21, 'covariates', cv, 'coefCov', bT);
+[~, Sm] = ttStaticRegFit({Bc}, 'model', "mix", 'covariates', cv); [~, St2] = ttStaticRegFit({Bc}, 'model', "t", 'covariates', cv); [Pd, Sd] = ttRegFitSessions({Bc}, 'model', ttRegModel("TR2_mix", 'covariates', cv), 'settings', "self");
+em = Sm.coef(6:7) - bT; et = St2.coef(6:7) - bT; ed = Sd.coef(6:7) - bT;
+ok = check(all(abs(em) < max(3 * Sm.coefSD(6:7), 0.05)) && all(abs(et) < 0.12) && all(abs(ed) < 0.08) && isequal(Sm.coefNames(6:7), ["stopLickTimer", "nLicks"]) && abs(Sm.wExp - 0.15) < 0.07, ...
+    sprintf('covariate coefficients (true %.2f, %.2f): static mix %.3f, %.3f (SD %.3f, %.3f), static t %.3f, %.3f, dynamic %.3f, %.3f', bT, Sm.coef(6:7), Sm.coefSD(6:7), St2.coef(6:7), Sd.coef(6:7))) && ok;
+rf = corr(Pd.bias, Bc.trueBias(Pd.trialNum)); rs = corr(Pd.biasSmooth, Bc.trueBias(Pd.trialNum));
+ok = check(rs >= rf - 0.02 && rs > 0.8 && all(Pd.biasSmoothSD <= Pd.biasSD + 1e-9) && all(Pd.pit >= 0 & Pd.pit <= 1), sprintf('dynamic regression with covariates: bias r %.2f filtered, %.2f smoothed', rf, rs)) && ok;
+Bg = arrayfun(@(i) ttRegSimulate('nTrials', 300, 'seed', 30 + i, 'session', sprintf('g%d', i), 'sessionIndex', i, 'covariates', cv, 'coefCov', bT), 1:3, 'UniformOutput', false);
+[Pg, Sg, ig] = ttStaticRegFit(Bg, 'model', "mix", 'covariates', cv);
+ok = check(height(Sg) == 3 && all(Sg.priorMode == "pooled") && isscalar(ig) && ismember(ig.tau, [0.003 0.01 0.03 0.1 0.3 1 3]) && all(isfinite(Sg.coefSD(:))) && height(Pg) == 3 * 297 && all(abs(ig.pool.theta(6:7)' - bT) < 0.1), ...
+    sprintf('ttStaticRegFit: pooled prior on 3 sessions, tau %.3g', ig.tau)) && ok;
+mc = ttModel('family', 'lnexp', 'timed', 'historyLearn', 'early', 'fixed', 'rule', 'threshold', 'covariates', cv); thc = [th; 0.3; -0.25];
+Sc = ttSimulate(thc, struct('delay', delay), mc, 12, 'covariates', true); Bf = struct('tau', Sc.tau, 'R', Sc.R, 'cov', Sc.cov, 'covNames', Sc.covNames);
+[thG, fG] = ttFitSession(Bf, mc, ttPrior(mc), 'nStarts', 2, 'sd', true); eb = thG(mc.iCov)' - [0.3 -0.25];
+ok = check(all(abs(eb) < max(3 * fG.sd(mc.iCov)', 0.1)) && all(isfinite(fG.sd(mc.iCov))) && isequal(string(mc.names(mc.iCov)), ["b_stopLickTimer", "b_nLicks"]), ...
+    sprintf('policy model with covariates: b %.3f, %.3f (true 0.30, -0.25), SD %.3f, %.3f', thG(mc.iCov), fG.sd(mc.iCov))) && ok;
+m0 = ttModel('family', 'lnexp', 'timed', 'historyLearn', 'early', 'historyLearn', 'rule', 'threshold'); m2 = ttModel('family', 'lnexp', 'timed', 'historyLearn', 'early', 'historyLearn', 'rule', 'threshold', 'tieRates', false);
+sp = ttRegModel("TR2_mix"); o1 = ttForward(th, struct('tau', Ssim.tau, 'R', Ssim.R), model); S0 = ttSimulate(th, struct('delay', delay), model, 11);
+Ro = ttFitSessionAll(Bw, 'nStarts', 1, 'verbose', false, 'policyModels', {{'family', 'lnexp', 'timed', 'fixed', 'early', 'fixed'}}, 'policyLabels', "static", 'regModels', ["TR2_mix", "TR2_log_t"], 'staticModels', strings(0));
+ok = check(string(m0.shortName) == "lnexp_ThistoryLearn_EhistoryLearn_Rthreshold" && m0.nParam == 12 && m0.nCov == 0 && ismember('alpha_down', m2.names) && sp.name == "TR2_mix" && sp.scaling == "pooled" && isempty(sp.cov) ...
+    && isfinite(o1.totalLogLik) && isequal(S0.tau, Ssim.tau) && isequal(Ro.fits.branch', ["dist" "dist" "dist" "rl" "reg" "reg"]) && all(ismember(["reg_TR2_mix_pred", "rl_static_timedMedian"], Ro.trials.Properties.VariableNames)), ...
+    'calls without the covariate options: names, specifications, explicit model lists') && ok;
+Bq = ttRegSimulate('nTrials', 300, 'seed', 7, 'session', "wrap2", 'covariates', "preCue"); Rq = ttFitSessionAll(Bq, 'nStarts', 1, 'verbose', false); F = Rq.fits; Pq = Rq.params;
+ok = check(isequal(F.branch', [repmat("dist", 1, 1), repmat("rl", 1, 4), repmat("reg", 1, 3), repmat("sreg", 1, 4)]) && all(isfinite(F.lpd30)) && sum(isfinite(F.rLog30)) == 10 && all(ismember(["sd", "label"], Pq.Properties.VariableNames)) ...
+    && all(isfinite(Pq.sd(Pq.branch == "sreg" & startsWith(Pq.param, "coef_")))) && sum(Pq.label == "thresholdPreCue" & startsWith(Pq.param, "b_")) == 10 && width(Rq.density) == 13 && all(isfinite(Rq.density{:, :}(:))) ...
+    && all(ismember(["rl_thresholdPreCue_covTerm", "sreg_mix_cov_pred", "reg_TR2_mix_cov_biasSmooth", "dist_pit", "preCue_nLicks"], Rq.trials.Properties.VariableNames)) && isempty(Rq.settings.skipped), ...
+    'ttFitSessionAll: preset "all" with covariates') && ok;
+Rn = ttFitSessionAll(rmfield(Bq, {'cov', 'covNames'}), 'models', "regression", 'verbose', false);
+ok = check(isequal(sort(Rn.settings.skipped), sort(["reg TR2_mix_cov", "sreg t_cov", "sreg mix_cov"])) && isequal(Rn.fits.label', ["ln_exp", "TR2_mix", "TR2_log_t", "t", "mix"]), 'ttFitSessionAll: models with covariates left out without covariates') && ok;
+Dd = ttSimulateDataset('nAnimals', 2, 'seed', 4, 'covariates', true, 'schedule', struct('cue', 0, 'delay', 0, 'fixed', 2, 'switching', 0, 'target', 1.8, 'switchDelays', [1.0 3.0], 'trialsPerSession', 200));
+od = tempname; Rd = ttFitDatasetAll(Dd, od, 'models', "quick", 'verbose', false, 'nStarts', 1, 'ebIter', 2); Rd2 = ttFitDatasetAll(Dd, od, 'models', "quick", 'verbose', false);
+ok = check(height(Rd.sessions) == 4 && height(Rd.trials) == 800 && isequal(unique(Rd.sessions.group)', ["A" "B"]) && all(ismember(["rl_static_b_z", "sreg_mix_coef_T1", "reg_TR2_mix_coef_bias", "group", "phase"], Rd.sessions.Properties.VariableNames)) ...
+    && isempty(Rd.failed) && exist(fullfile(od, 'sessions.csv'), 'file') == 2 && exist(fullfile(od, 'trials.csv'), 'file') == 2 && isequaln(Rd2.sessions, Rd.sessions) && numel(unique(Rd.trials.session + "|" + Rd.trials.trialNum)) == 800 ...
+    && all(ismember(["group", "preCue_nLicks", "reg_TR2_mix_pred"], Rd.trials.Properties.VariableNames)), 'ttFitDatasetAll: tables, group labels, files, resume') && ok;
+try, rmdir(od, 's'); catch, end
+cv = ["preCue_stopLickTimer", "preCue_nLicks"]; thc = {'family', 'lnexp', 'timed', 'historyLearn', 'early', 'historyLearn', 'rule', 'threshold', 'covariates', cv};
+Bh = ttRegSimulate('nTrials', 600, 'seed', 11, 'session', "score1", 'covariates', cv, 'coefCov', [0.3 -0.25], 'coefT', [0.3 0.15]);
+ah = {'covariates', cv, 'models', "dist", 'policyModels', {thc}, 'policyLabels', "thresholdPreCue", 'staticModels', ["mix", "mix_cov"], 'regModels', ["TR2_mix_cov", "TR2_log_t"], 'verbose', false};
+Bh2 = Bh; Bh2.tau(end) = 25; Bh2.R(end) = 1 - Bh2.R(end); Bh2.cov(end, :) = 30 * Bh2.cov(end, :) + 5;
+R1 = ttFitSessionAll(Bh, ah{:}); R2 = ttFitSessionAll(Bh2, ah{:}); Rn = ttFitSessionAll(Bh, ah{:}, 'scoring', "none"); Rn2 = ttFitSessionAll(Bh2, ah{:}, 'scoring', "none");
+s1 = R1.split(1:599, :); s2 = R2.split(1:599, :); dd = @(c) max(abs(log(s1.(c)) - log(s2.(c)))); ex = ["dist_pred", "sreg_mix_pred", "sreg_mix_cov_pred", "reg_TR2_mix_cov_pred", "reg_TR2_log_t_pred"];
+t1 = Rn.trials(Rn.trials.last30, :); t2 = Rn2.trials(Rn2.trials.last30, :); dn = @(c) max(abs(log(t1.(c)(1:end-1)) - log(t2.(c)(1:end-1)))); F1 = R1.fits(R1.fits.unit == "session", :);
+ok = check(all(arrayfun(dd, ex) < 1e-9) && dd("rl_thresholdPreCue_pred") < 5e-3 && all(arrayfun(dn, ["rl_thresholdPreCue_predMedian", "sreg_mix_cov_pred", "reg_TR2_mix_cov_pred"]) > 5e-3) ...
+    && all(F1.heldOut) && all(F1.scoring == "split") && all(F1.nScored30 == 180) && sum(R1.split.scored) == 180 && isequal(R1.split.scored, R1.split.trialNum > 420) && R1.settings.nFitSplit == 420, ...
+    sprintf('scoring "split": predictions of earlier trials after a change of the final trial differ by %.1g (regressions, distribution) and %.1g (policy), whole-session fits by %.2g', ...
+    max(arrayfun(dd, ex)), dd("rl_thresholdPreCue_pred"), dn("reg_TR2_mix_cov_pred"))) && ok;
+Fn = Rn.fits(Rn.fits.unit == "session", :); tn = Rn.trials(Rn.trials.last30, :); cp = ["rl_thresholdPreCue_predMedian", "reg_TR2_mix_cov_pred", "reg_TR2_log_t_pred", "sreg_mix_pred", "sreg_mix_cov_pred"]; cl = replace(replace(cp, "predMedian", "logLik"), "_pred", "_logLik");
+rw = arrayfun(@(c) corr(log(tn.(c)), log(tn.lickTime)), cp); lw = arrayfun(@(c) mean(tn.(c)), cl);
+ok = check(max(abs(Fn.rLog30(2:end)' - rw)) < 1e-12 && max(abs(Fn.lpd30(2:end)' - lw)) < 1e-12 && ~any(Fn.heldOut) && isempty(Rn.split) && all(isnan(Fn.lpd30_sh)) && isequaln(R1.params, Rn.params) && isequaln(R1.trials, Rn.trials) ...
+    && isequaln(R1.fits(:, 1:10), Rn.fits(:, 1:10)) && isequaln(F1.lpdAll, Fn.lpdAll) && max(abs(Fn.lpdAll - Fn.llPerTrial)) < 1e-12, 'scoring "none": scores of the whole-session fit, per-trial columns and parameters equal to "split"') && ok;
+bh = {'covariates', cv, 'models', "dist", 'staticModels', ["mix", "mix_cov"], 'verbose', false}; g = @(R, c) R.fits.(c)(R.fits.unit == "session" & R.fits.branch == "sreg")';
+Ra1 = ttFitSessionAll(Bh, bh{:}, 'scoring', "shuffle"); Ro = ttFitSessionAll(Bh, bh{:}, 'scoring', "shuffle", 'shuffle', "order"); Rc = ttFitSessionAll(Bh, bh{:}, 'scoring', "shuffle", 'shuffle', "covariates");
+Rb = ttFitSessionAll(Bh, bh{:}, 'scoring', "both", 'nShuffle', 3); r0 = g(Ra1, "rLogAll"); ra = g(Ra1, "rLogAll_sh"); ro = g(Ro, "rLogAll_sh"); rc = g(Rc, "rLogAll_sh"); rb = g(Rb, "rLog30_sh");
+ok = check(all(r0 > 0.3) && r0(2) > r0(1) + 0.03 && all(abs(ra) < 0.12) && abs(ro(1)) < 0.12 && ro(2) > ro(1) + 0.1 && abs(rc(1) - r0(1)) < 1e-9 && abs(rc(2) - r0(1)) < 0.04 && all(abs(rb) < 0.15) && all(g(Rb, "rLog30") > 0.25) ...
+    && all(g(Rb, "nShuffle") == 3) && all(isnan(g(Rb, "rLogAll_sh"))) && all(g(Ra1, "lpdAll_sh") < g(Ra1, "lpdAll") - 0.1) && all(Ra1.fits.scoring == "shuffle") && ~any(Ra1.fits.heldOut), ...
+    sprintf('shuffle control, rLog of static mix and mix_cov: session %.2f, %.2f, shuffle all %.2f, %.2f, order %.2f, %.2f, covariates %.2f, %.2f, both (held out) %.2f, %.2f', r0, ra, ro, rc, rb)) && ok;
+Rk = ttFitAnimalAll(Da, 'SIM01', 'models', "quick", 'ebIter', 2, 'nStarts', 1, 'scoring', "both", 'verbose', false); Fk = Rk.fits(Rk.fits.unit == "session", :);
+ok = check(height(Fk) == 12 && all(Fk.heldOut) && all(Fk.scoring == "both") && all(Fk.nShuffle == 1) && all(isfinite(Fk.lpd30)) && all(isfinite(Fk.lpd30_sh)) && all(isnan(Fk.lpdAll_sh)) && all(isfinite(Fk.lpdAll)) ...
+    && all(ismember(["reg_TR2_mix_lpd30", "reg_TR2_mix_lpd30_sh", "sreg_mix_rLog30_sh", "rl_static_lpdAll"], Rk.summary.Properties.VariableNames)) && all(cellfun(@(r) height(r.split) == 200, Rk.sessions)) ...
+    && Rk.settings.scoring == "both" && all(Ra.fits.scoring == "split") && all(Rd.fits.scoring == "split") && all(Rd.fits.heldOut(Rd.fits.unit == "session")), 'ttFitAnimalAll: scoring "both", score columns and summary') && ok;
+oc = tempname; mkdir(fullfile(oc, 'data')); Rc = cell(3, 1);
+for k = 1:3
+    Bk = ttRegSimulate('nTrials', 150, 'seed', 20 + k); trials = table(Bk.trialNum, Bk.tau, Bk.R == 1, Bk.delay, 'VariableNames', {'trialNum', 'lickTime', 'rewarded', 'delay'});
+    fk = fullfile(oc, 'data', "col_s" + k + ".mat"); save(fk, 'trials'); sub = fullfile(oc, 'fits'); if k == 3, sub = fullfile(oc, 'fits', 'more'); end
+    Rc{k} = ttFitSessionAll(fk, 'animal', "COL", 'models', "dist", 'staticModels', "mix", 'scoring', "none", 'outDir', sub, 'verbose', false);
+end
+Cf = ttCollectFits(fullfile(oc, 'fits'), 'write', true); Cc = ttCollectFits(Rc); C1 = ttCollectFits(fullfile(oc, 'fits'), 'recursive', false); msg = "";
+copyfile(fullfile(oc, 'fits', 'col_s1_fits.mat'), fullfile(oc, 'fits', 'more', 'col_s1_fits.mat')); try, ttCollectFits(fullfile(oc, 'fits')); catch err, msg = string(err.identifier) + " " + string(err.message); end
+ok = check(isequal(Cf.sessions.session, "col_s" + (1:3)') && all(Cf.sessions.animal == "COL") && isequal(Cf.sessions.nFitted, [150; 150; 150]) && height(Cf.trials) == 450 && height(unique(Cf.trials(:, {'session', 'trialNum'}))) == 450 ...
+    && isequaln(Cf.trials, Cc.trials) && isequaln(Cf.params, Cc.params) && isequaln(Cf.fits, Cc.fits) && numel(Cf.files) == 3 && isempty(Cc.files) && height(C1.sessions) == 2 && ismember('sreg_mix_coef_T1', Cf.sessions.Properties.VariableNames) ...
+    && abs(Cf.sessions.sreg_mix_coef_T1(2) - Rc{2}.params.value(Rc{2}.params.branch == "sreg" & Rc{2}.params.param == "coef_T1")) < 1e-12 && all(isfile(fullfile(oc, 'fits', ["sessions.csv", "trials.csv", "fits.csv", "params.csv"]))) ...
+    && startsWith(msg, "ttCollectFits:duplicateSession") && contains(msg, "col_s1_fits.mat") && contains(msg, "more"), 'ttCollectFits: tables over sessions from a folder and from a cell array, csv files, duplicate session error') && ok;
+try, rmdir(oc, 's'); catch, end
 if ok, fprintf('run_tests: all passed\n'); else, fprintf('run_tests: FAILURES\n'); end
 end
 function ok = check(cond, name)

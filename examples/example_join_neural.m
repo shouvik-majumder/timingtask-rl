@@ -22,7 +22,7 @@ for a = 1:numel(animals)
         sid = sprintf('%s_s%d', animals(a), s); seed = 100 * a + s;
         dl = [ones(200, 1); 1.5 * ones(200, 1)];
         B = ttRegSimulate('nTrials', 400, 'delay', dl, 'stepSD', 0.04, 'session', sid, 'sessionIndex', s, 'seed', seed);
-        R = ttFitSessionAll(B, 'animal', animals(a), 'nStarts', 1, 'verbose', false);
+        R = ttFitSessionAll(B, 'animal', animals(a), 'nStarts', 1, 'scoring', "none", 'verbose', false);
         F{end+1} = R.trials; %#ok<SAGROW>
         rs = RandStream('mt19937ar', 'Seed', seed); n = numel(B.tau);
         rate = filter(0.05, [1, -0.95], B.R);                         % reward rate after each trial
