@@ -1,7 +1,7 @@
 function fig = ttPlotDistExamples(D, animal, varargin)
 %TTPLOTDISTEXAMPLES  First-lick-time histograms of one session per phase with fitted densities.
 %
-%   fig = ttPlotDistExamples(D, 'RD50')
+%   fig = ttPlotDistExamples(D, 'M01')
 %   fig = ttPlotDistExamples(D, animal, 'families', {'lognormal', 'ln_exp', 'lnmix2'}, 'phases', {...})
 %
 %   For each phase the session with the most cued trials is shown. Densities are whole-session
