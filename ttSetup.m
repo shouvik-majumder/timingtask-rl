@@ -4,5 +4,6 @@ function root = ttSetup()
 %   root = ttSetup()
 root = fileparts(mfilename('fullpath'));
 addpath(fullfile(root, 'src', 'data'), fullfile(root, 'src', 'dist'), fullfile(root, 'src', 'policy'), ...
-    fullfile(root, 'src', 'groups'), fullfile(root, 'src', 'plots'), fullfile(root, 'src', 'regression'), fullfile(root, 'src', 'wrappers'));
+    fullfile(root, 'src', 'groups'), fullfile(root, 'src', 'plots'), fullfile(root, 'src', 'regression'), fullfile(root, 'src', 'wrappers'), ...
+    fullfile(root, 'src', 'hier'));
 end
