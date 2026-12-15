@@ -3,6 +3,7 @@ function D = ttSimulateDataset(varargin)
 %
 %   D = ttSimulateDataset()
 %   D = ttSimulateDataset('nAnimals', 4, 'seed', 1, 'model', ttModel(...), 'theta', @(group) ..., 'schedule', sched)
+%   D = ttSimulateDataset('covariates', true)
 %
 %   Each animal runs the schedule: cue-association sessions (delay 0.1 s), delay-training sessions
 %   whose delay rises in within-session steps towards the target, fixed-delay sessions at the
@@ -14,13 +15,19 @@ function D = ttSimulateDataset(varargin)
 %   The default generating model is the threshold-tracking actor with history on the log-normal +
 %   exponential policy. D has the layout of ttBuildDataset; D.truth holds the generating
 %   parameters per animal.
+%   'covariates' true adds the ten before-cue covariate columns of ttLoadSession to D.trials, drawn
+%   per session by ttSimulateCovariates independently of the licks. The default generating model
+%   then carries covariate terms on the timed location (ttModel 'covariates' "preCue7") with the
+%   coefficients b_stopLickTimer = 0.15 and b_nLicks = -0.10 log s per log unit and 0 for the
+%   others, listed in D.truth. A generating model given with covariates has the same effect.
 p = inputParser;
 p.addParameter('nAnimals', 4, @isnumeric); p.addParameter('seed', 1, @isnumeric);
-p.addParameter('model', ttModel('family', 'lnexp', 'timed', 'historyLearn', 'early', 'fixed', 'rule', 'threshold'), @isstruct);
+p.addParameter('model', [], @(x) isempty(x) || isstruct(x)); p.addParameter('covariates', false, @islogical);
 p.addParameter('theta', [], @(x) isa(x, 'function_handle'));
 p.addParameter('schedule', struct('cue', 2, 'delay', 8, 'fixed', 3, 'switching', 3, 'target', 1.8, 'switchDelays', [1.0 3.0], 'trialsPerSession', 500), @isstruct);
 p.parse(varargin{:}); o = p.Results;
-model = o.model; sc = o.schedule; rs = RandStream('mt19937ar', 'Seed', o.seed);
+if isempty(o.model), cv = "none"; if o.covariates, cv = "preCue7"; end, o.model = ttModel('family', 'lnexp', 'timed', 'historyLearn', 'early', 'fixed', 'rule', 'threshold', 'covariates', cv); end
+model = o.model; sc = o.schedule; withCov = o.covariates || model.nCov > 0; rs = RandStream('mt19937ar', 'Seed', o.seed);
 if isempty(o.theta)
     o.theta = @(group) defaultTheta(model, group);
 end
@@ -42,10 +49,11 @@ for a = 1:o.nAnimals
         plan{end+1} = d(1:sc.trialsPerSession); %#ok<AGROW>
     end
     for s = 1:numel(plan)
-        k = k + 1; B = struct('delay', plan{s}); Ssim = ttSimulate(th, B, model, o.seed * 1000 + a * 100 + s);
+        k = k + 1; B = struct('delay', plan{s}); Ssim = ttSimulate(th, B, model, o.seed * 1000 + a * 100 + s, 'covariates', withCov);
         n = numel(Ssim.tau); sid = sprintf('%s_s%02d', animal, k); dc = Ssim.delay;
         T = table(repmat(string(animal), n, 1), repmat(string(sid), n, 1), (1:n)', Ssim.tau, double(Ssim.R == 0), Ssim.R == 1, dc, true(n, 1), false(n, 1), repmat(k, n, 1), ...
             'VariableNames', {'animal', 'session', 'trialNum', 'lickTime', 'outcome', 'rewarded', 'delay', 'cued', 'noCue', 'sessionIndex'});
+        if withCov, T = [T, array2table(Ssim.cov, 'VariableNames', cellstr(Ssim.covNames))]; end
         st = ttClassifyStage(dc, n); T.stage = repmat(st, n, 1); trials{end+1} = T; %#ok<AGROW>
         lv = unique(round(dc, 2));
         sessions{end+1} = table(string(animal), string(sid), k, NaT, n, n, sum(Ssim.R), 0, string(mat2str(lv(:)', 3)), mean(dc), st, string(group), ...
@@ -62,5 +70,6 @@ if isfield(model.idx, 'b_logr'), th(model.idx.b_logr) = log(2); end; if isfield(
 if isfield(model.idx, 'w_z_tau1'), th(model.idx.w_z_tau1) = 0.2; end; if isfield(model.idx, 'w_z_R1'), th(model.idx.w_z_R1) = -0.15; end
 if isfield(model.idx, 'alpha_up'), th(model.idx.alpha_up) = 0.08; end; if isfield(model.idx, 'alpha_z'), th(model.idx.alpha_z) = 0.05; end
 if isfield(model.idx, 'm_z'), th(model.idx.m_z) = 0.2; end
+if isfield(model.idx, 'b_stopLickTimer'), th(model.idx.b_stopLickTimer) = 0.15; end, if isfield(model.idx, 'b_nLicks'), th(model.idx.b_nLicks) = -0.10; end
 if strcmp(group, 'B'), for nm = {'alpha_up', 'alpha_z'}, if isfield(model.idx, nm{1}), th(model.idx.(nm{1})) = th(model.idx.(nm{1})) / 2; end, end, end
 end
