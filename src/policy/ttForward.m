@@ -14,7 +14,14 @@ function out = ttForward(theta, B, model, opt)
 %     by model.wRule, the early channels by the policy gradient; s_{t+1} = lambda_s s_t + r_t
 %   out: loglik, totalLogLik (restricted to opt.llMask when given), u, score, step (move applied to
 %   each channel's intercept after the trial), resp, delta, rho, V, s, W (final weights), sigmaT,
-%   timedMedian, and with opt.predict: predMedian, predMeanLog, pit
+%   timedMedian, value, rpe, and with opt.predict: predMedian, predMeanLog, pit
+%   value: expected reward before the outcome of the trial. Signals 'rate' and 'unsigned': the reward
+%   rate before the trial. 'td': the critic value V before its update. 'q' and rule 'stepq':
+%   Q(tau_t) before the update.
+%   rpe: signed prediction error of the trial that drives the update of the timed location.
+%   'rate' and 'unsigned': r - rho. 'td' and 'q': delta. Rule 'stepq': r - Q(tau_t). Both are NaN
+%   when the timed location does not learn, for the rules 'threshold' and 'bayes' and for the
+%   signal 'raw'.
 if nargin < 4, opt = struct(); end
 L = model.nLags; nH = model.nH; chan = model.chan; nC = numel(chan); fam = model.family;
 tau = B.tau(:); R = double(B.R(:)); n = numel(tau); lt = log(tau);
@@ -46,7 +53,7 @@ if useState, lam_s = theta(model.idx.lambda_s); c_sz = theta(model.idx.c_sz); if
 beta = model.beta; warm = model.warmup;
 wantPred = isfield(opt, 'predict') && opt.predict;
 ll = zeros(n, 1); U = zeros(n, nC); G = zeros(n, nC); S = zeros(n, nC); resp = zeros(n, 1); sigT = zeros(n, 1);
-delta = zeros(n, 1); rhoS = zeros(n, 1); Vs = zeros(n, 1); sS = zeros(n, 1); predMed = nan(n, 1); predML = nan(n, 1); pit = nan(n, 1);
+delta = zeros(n, 1); rhoS = zeros(n, 1); Vs = zeros(n, 1); sS = zeros(n, 1); predMed = nan(n, 1); predML = nan(n, 1); pit = nan(n, 1); valS = nan(n, 1); rpeS = nan(n, 1);
 nCov = 0; if isfield(model, 'nCov') && model.nCov > 0, nCov = model.nCov; Cv = covariates(B, model, n); bCov = theta(model.iCov); bCov = bCov(:); end
 hLt = zeros(L, 1); hR = zeros(L, 1); rho = 0; V = 0; v = zeros(3, 1); st = 0;
 x0 = [1; zeros(nH, 1)]; zLo = log(0.03); zHi = log(8); kappa = 0.15;
@@ -70,7 +77,7 @@ for t = 1:n
         [lp, g, rE] = ttPolicy(tau(t), u, sg, fam);
     end
     ll(t) = lp; U(t, :) = u'; G(t, :) = g'; resp(t) = rE; sS(t) = st;
-    rho = (1 - beta) * rho + beta * R(t);
+    rhoPrev = rho; rho = (1 - beta) * rho + beta * R(t);
     switch signal
         case 'rate',     d = R(t) - rho;
         case 'td',       d = R(t) - rho + gam * V - V; Vs(t) = V; V = V + alpha_v * d;
@@ -79,6 +86,17 @@ for t = 1:n
         case 'raw',      d = R(t);
     end
     delta(t) = d; rhoS(t) = rho;
+    if learn(1)
+        switch rule{1}
+            case {'pg', 'shift', 'qmax'}
+                switch signal
+                    case {'rate', 'unsigned'}, valS(t) = rhoPrev; rpeS(t) = R(t) - rho;
+                    case {'td', 'q'},          valS(t) = Vs(t); rpeS(t) = d;
+                end
+            case 'stepq'
+                valS(t) = 1 / (1 + exp(-(lt(t) - (W(1, 1) - marg(1))) / kappa)); rpeS(t) = R(t) - valS(t);
+        end
+    end
     if t > warm
         for c = find(learn)'
             switch rule{c}
@@ -113,7 +131,7 @@ for t = 1:n
 end
 if isBayes, S(:, 1) = [NaN; diff(U(:, 1))]; end
 out = struct('loglik', ll, 'totalLogLik', sum(ll), 'u', U, 'score', G, 'step', S, 'resp', resp, 'delta', delta, 'rho', rhoS, 'V', Vs, 's', sS, 'W', W, 'sigmaT', sigT, ...
-    'predMedian', predMed, 'predMeanLog', predML, 'pit', pit, 'timedMedian', exp(U(:, 1)));
+    'predMedian', predMed, 'predMeanLog', predML, 'pit', pit, 'timedMedian', exp(U(:, 1)), 'value', valS, 'rpe', rpeS);
 if isfield(opt, 'llMask') && ~isempty(opt.llMask), out.totalLogLik = sum(ll(opt.llMask)); end
 end
 function C = covariates(B, model, n)

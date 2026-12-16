@@ -188,6 +188,14 @@ Cw = ttCollectFits(Ra.sessions); [m1, n1] = wideMismatch(Cw.sessions, Ra.fits); 
 scn = ["llPerTrial", "mae30", "r30", "rLog30", "lpd30", "maeAll", "rLogAll", "lpdAll", "ll", "mae", "rLog", "ll30"]; Fr = Ra.fits(Ra.fits.unit == "session" & ismember(Ra.fits.branch, ["reg", "sreg"]), :);
 ok = check(m1 == 0 && m2 == 0 && m3 == 0 && n1 > 100 && n2 == n1 && n3 > 100 && ~any(ismember(Ra.params.param(ismember(Ra.params.branch, ["reg", "sreg"])), scn)) && ~any(ismember(Rd.params.param(ismember(Rd.params.branch, ["reg", "sreg"])), scn)) && all(Ra.fits.scoring == "split") && all(Rd.fits.scoring == "split") ...
     && max(abs(Fr.rLog30 - Fr.rLogAll)) > 1e-6, sprintf('wide score columns equal R.fits with scoring "split": %d, %d and %d values compared', n1, n2, n3)) && ok;
+% value and rpe columns: definitions per signal and rule, NaN for models without a per-trial error
+bp = {'family', 'lnexp', 'timed', 'historyLearn', 'early', 'fixed'}; Bp = ttRegSimulate('nTrials', 200, 'seed', 31); Rb01 = double(Bp.R(:));
+Vp = {[bp, {'signal', 'rate', 'rule', 'pg'}], [bp, {'signal', 'td', 'rule', 'pg'}], [bp, {'rule', 'stepq'}], [bp, {'rule', 'threshold'}], {'family', 'lnexp', 'timed', 'history', 'early', 'fixed'}};
+Rp = ttFitSessionAll(Bp, 'models', "rl", 'policyModels', Vp, 'policyLabels', ["rewardRate", "critic", "stepValue", "threshold", "history"], 'nStarts', 1, 'scoring', "none", 'verbose', false);
+tp = Rp.trials(Rp.trials.fitted, :); rr = Rb01(1:height(tp));
+ok = check(max(abs(tp.rl_rewardRate_rpe - tp.rl_rewardRate_delta)) < 1e-12 && max(abs(tp.rl_rewardRate_value - tp.rl_rewardRate_rho)) < 1e-12 && max(abs(tp.rl_rewardRate_rpe - 0.98 * (rr - tp.rl_rewardRate_value))) < 1e-12 ...
+    && max(abs(tp.rl_critic_rpe - tp.rl_critic_delta)) < 1e-12 && all(isfinite(tp.rl_critic_value)) && max(abs(tp.rl_stepValue_rpe - (rr - tp.rl_stepValue_value))) < 1e-12 && all(tp.rl_stepValue_value > 0 & tp.rl_stepValue_value < 1) ...
+    && all(isnan(tp.rl_threshold_rpe)) && all(isnan(tp.rl_threshold_value)) && all(isnan(tp.rl_history_rpe)) && all(isnan(tp.rl_history_value)), 'value and rpe columns of the policy models: reward rate, critic, step-shaped action value, NaN for threshold and history') && ok;
 if ok, fprintf('run_tests: all passed\n'); else, fprintf('run_tests: FAILURES\n'); end
 end
 function ok = check(cond, name)
