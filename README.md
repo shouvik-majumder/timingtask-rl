@@ -113,6 +113,34 @@ C = ttCollectFits(fitDir, 'write', true);
 `'write', true` saves them as `sessions.csv`, `trials.csv`, `fits.csv` and `params.csv`. The
 preset `"quick"` fits one model per family. The default preset `"all"` fits eleven models.
 
+### Prediction errors on single trials
+
+Three policy models compute a reward prediction error on every trial: the reward minus the reward
+that the model expected before the outcome. The expected reward is a running average of the earlier
+rewards (policy-gradient actor), a value learned by a critic (actor with a critic), or the value of
+the lick time of the trial (step-shaped action value).
+
+```matlab
+base   = {'family', 'lnexp', 'timed', 'historyLearn', 'early', 'fixed'};
+models = {[base, {'signal', 'rate', 'rule', 'pg'}], [base, {'signal', 'td', 'rule', 'pg'}], [base, {'rule', 'stepq'}]};
+labels = ["rewardRate", "critic", "stepValue"];
+Rp = ttFitSessionAll(file, 'models', "rl", 'policyModels', models, 'policyLabels', labels, 'staticModels', "mix", 'outDir', outDir);
+```
+
+| output | content |
+|---|---|
+| `Rp.trials.rl_<label>_rpe` | reward prediction error of every trial |
+| `Rp.trials.rl_<label>_value` | expected reward before the outcome of every trial |
+| `Rp.params`, rows `alpha_z`, `alpha_v` | learning rates of the session with their SD |
+| `Rp.fits` | scores of each model next to the static regression (`sreg`, `mix`) |
+
+`examples/example_rpe_session.m` runs the fit on one session, saves the per-trial errors, draws
+them, and relates them to another per-trial signal, such as a recorded neural response, within
+rewarded and within unrewarded trials. The lines to change for a new session are marked `CHANGE`.
+The steps are described in
+[docs/usage.md](docs/usage.md#prediction-errors-on-single-trials) and the models in
+[docs/models.md](docs/models.md#prediction-errors-on-single-trials).
+
 ### Fits across sessions and animals
 
 The functions below fit several sessions together. A single-session analysis is complete without
@@ -152,6 +180,7 @@ H = ttFitCohort(D, fullfile(outDir, 'cohort'), 'pairs', ["L1_mut", "L1_wt"], 'gr
 | script in `examples` | content | run time |
 |---|---|---|
 | `example_fit_session.m` | one session: default call on the recorded example session, result tables, simulated session with before-cue covariates, preset `"quick"`, shuffle control | about 3 min |
+| `example_rpe_session.m` | policy models with a reward prediction error on every trial: learning rates, per-trial errors, figures, relation to another per-trial signal | about 1.5 min |
 | `example_collect_sessions.m` | several session files fitted one by one and collected into tables | about 45 s |
 | `example_join_neural.m` | per-trial model quantities joined with a per-trial neural table | about 75 s |
 | `example_fit_animal.m` | all sessions of one simulated animal | about 6.5 min |

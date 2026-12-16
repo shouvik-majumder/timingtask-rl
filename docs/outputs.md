@@ -168,6 +168,8 @@ where the input does not provide the covariate.
 | `rl_<label>_logLik` | $\log p(\tau_t)$ | log(1/s) | lick |
 | `rl_<label>_pit` | distribution function of the policy at the lick time | | lick |
 | `rl_<label>_delta` | $\delta_t$, learning signal of the trial | | outcome |
+| `rl_<label>_value` | expected reward before the outcome: reward rate before the trial (signals `rate`, `unsigned`), critic value $V$ (`td`), $Q(\tau_t)$ (`q`, rule `stepq`). `NaN` for a model without a per-trial error | | earlier trials, and lick for `q` and `stepq` |
+| `rl_<label>_rpe` | signed reward prediction error that drives the update of the timed location ([models.md](models.md#learning-signal)). `NaN` for the rules `threshold` and `bayes` and for a timed location that does not learn | | outcome |
 | `rl_<label>_step` | $\Delta_t$, move of the timed intercept after the trial (0 during warmup and for models without learning). For the rule `bayes`, $u_z(t) - u_z(t-1)$ | log s | outcome |
 
 #### Static-regression columns

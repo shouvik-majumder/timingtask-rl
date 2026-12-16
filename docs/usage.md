@@ -255,7 +255,7 @@ around the value is an approximate 95 % interval.
 | probability that the lick came from the early component | `dist_pEarly`, `rl_<label>_resp`, `reg_<label>_qExp` |
 | median of the timed component before the trial: the lick time that the policy aims for | `rl_<label>_timedMedian` (s) |
 | estimate of the required delay before the trial | `rl_threshold_est` (log s) |
-| learning signal of the trial: the reward minus the running reward rate | `rl_policyGradient_delta` |
+| reward prediction error of the trial and expected reward before the outcome | `rl_<label>_rpe`, `rl_<label>_value` |
 | bias before the trial, from the earlier trials | `reg_<label>_biasLog` (log s), `reg_<label>_bias` (s) |
 | bias given all trials of the session | `reg_<label>_biasSmoothLog` (log s) |
 | predicted lick time | `rl_<label>_predMedian`, `sreg_<label>_pred`, `reg_<label>_pred` (s) |
@@ -307,6 +307,66 @@ J = innerjoin(C.trials, N, 'Keys', {'session', 'bpodTrial'});
 
 The check of the trial alignment and the information that each model quantity uses about its own
 trial are described in [neural-data.md](neural-data.md).
+
+## Prediction errors on single trials
+
+A reward prediction error is the reward of a trial minus the reward that the model expected before
+the outcome. Three policy models compute one on every trial, and they differ in the expected
+reward.
+
+| label in this section | model | expected reward |
+|---|---|---|
+| `rewardRate` | policy-gradient actor | running average of the earlier rewards |
+| `critic` | actor with a critic | value learned by a critic with its own learning rate |
+| `stepValue` | step-shaped action value | value of the lick time of the trial, which rises from 0 to 1 around the estimated required delay |
+
+```matlab
+base   = {'family', 'lnexp', 'timed', 'historyLearn', 'early', 'fixed'};
+models = {[base, {'signal', 'rate', 'rule', 'pg'}], [base, {'signal', 'td', 'rule', 'pg'}], [base, {'rule', 'stepq'}]};
+labels = ["rewardRate", "critic", "stepValue"];
+Rp = ttFitSessionAll(file, 'models', "rl", 'policyModels', models, 'policyLabels', labels, 'staticModels', "mix", 'outDir', fullfile(outDir, 'rpe'));
+```
+
+`'models', "rl"` fits the policy models and the lick-time distribution, `'policyModels'` replaces
+the policy models of the preset by the three models, and `'staticModels', "mix"` adds the static
+regression as the reference.
+
+```matlab
+Rp.fits(Rp.fits.unit == "session", {'branch', 'label', 'nParam', 'lpd30', 'rLog30'})
+Rp.params(Rp.params.branch == "rl" & startsWith(Rp.params.param, "alpha"), {'label', 'param', 'value', 'sd'})
+E = Rp.trials(Rp.trials.fitted, {'session', 'bpodTrial', 'trialNum', 'lickTime', 'rewarded', 'rl_rewardRate_rpe', 'rl_rewardRate_value', 'rl_stepValue_rpe', 'rl_stepValue_value'});
+```
+
+The first line lists the held-out scores of each model next to the static regression (`sreg`,
+`mix`). The second line lists the learning rates with their SD: `alpha_z` scales the move of the
+timed lick time after one trial, and `alpha_v` is the learning rate of the critic. A learning rate
+of 0 with SD `NaN` is at its lower bound, which means that the timed lick time does not follow the
+error in that session. The third line takes the per-trial errors and expected rewards.
+
+| column | content | information used |
+|---|---|---|
+| `rl_<label>_rpe` | reward prediction error of the trial | outcome of the trial |
+| `rl_<label>_value` | expected reward before the outcome | earlier trials (`rewardRate`, `critic`), and the lick time of the trial (`stepValue`) |
+
+The error and most recorded signals both follow the reward itself. The relation of a signal to the
+error is therefore computed within rewarded and within unrewarded trials, with the lick time and
+the trial number held constant. `N` stands for a per-trial table of the signal with the columns
+`session`, `bpodTrial` and `signal`.
+
+```matlab
+N = table(E.session, E.bpodTrial, randn(height(E), 1), 'VariableNames', {'session', 'bpodTrial', 'signal'});   % stand-in values
+J = innerjoin(E, N, 'Keys', {'session', 'bpodTrial'});
+m = J.rewarded;                                                                 % rewarded trials
+r = partialcorr(J.rl_rewardRate_rpe(m), J.signal(m), [log(J.lickTime(m)), J.trialNum(m)], 'Type', 'Spearman')
+```
+
+`examples/example_rpe_session.m` contains these steps for one session with comments: the fit, the
+comparison with the static regression, the learning rates, a CSV file of the per-trial errors,
+figures of the errors by trial and by lick time, the correlation with a signal against a
+circular-shift null, and the mean signal in five bins of the error. The lines to change for a new
+session are marked `CHANGE`. For several sessions the fit runs once per session file with one
+output folder, and `ttCollectFits` stacks the results: `C.trials` holds the errors of all
+sessions, and `C.sessions` the learning rates in the columns `rl_<label>_alpha_z`.
 
 ## Worked examples
 
@@ -394,6 +454,7 @@ disp(R3.fits(R3.fits.unit == "session", {'label', 'rLogAll', 'rLogAll_sh', 'lpdA
 | script in `examples` | content | run time |
 |---|---|---|
 | `example_fit_session.m` | `ttFitSessionAll` on the recorded example session and on a simulated session with two delay blocks and before-cue covariates, the preset `"quick"`, the shuffle control | about 3 min. The default call on the recorded example session takes about 65 s and the preset `"quick"` 7 s |
+| `example_rpe_session.m` | policy models with a reward prediction error on every trial fitted to the recorded example session: scores next to the static regression, learning rates, per-trial errors as CSV, figures, relation to a per-trial signal on single trials and in bins | about 1.5 min |
 | `example_collect_sessions.m` | four session files fitted one by one, `ttCollectFits`, one parameter per session with its SD, join with another per-trial table | about 45 s |
 | `example_join_neural.m` | join of the per-trial table with a simulated neural table, alignment check, within-session partial correlation with a null distribution | about 75 s |
 | `example_fit_animal.m` | `ttFitAnimalAll` on a simulated animal with 4 sessions of 400 trials | about 6.5 min |

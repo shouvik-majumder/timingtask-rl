@@ -355,6 +355,14 @@ policy models are reinforcement-learning (RL) models, and they differ in the lea
   direction that makes the lick of that trial more probable, scaled by the reward prediction error
   (reward minus the running reward rate). A reward above the expected rate pulls the median towards
   the lick that earned it. A trial without reward pushes the median away from the lick.
+- Actor with a critic. The policy-gradient actor with a learned value in place of the running
+  reward rate. A critic updates the value after every trial with its own learning rate, and the
+  reward prediction error is the reward minus the expected reward given by the critic.
+- Step-shaped action value. The animal holds an action value $Q(\tau)$, the reward expected for a
+  lick at time $\tau$, which rises from 0 to 1 around its estimate of the required delay. The
+  reward prediction error is the reward minus $Q$ at the lick time of the trial, and it moves the
+  estimate after every trial. A lick well before the estimate that earns no reward gives an error
+  near 0, and a lick near the estimate gives a large error of either sign.
 - Unsigned-error actor. The median moves in the same direction, scaled by the size of the reward
   prediction error, so every surprising outcome pulls the median towards the lick.
 - Threshold-tracking actor. The animal keeps an estimate of the required delay, and the median of
@@ -376,6 +384,55 @@ The output per trial is the median of the timed component before the trial, the 
 required delay (threshold-tracking actor), the weight of the early component, the predicted
 median, the probability that the lick came from the early component, the log density of the lick
 time, and the reward prediction error and the move of the median after the trial.
+
+### Prediction errors on single trials
+
+Three policy models compute a signed reward prediction error on every trial: the policy-gradient
+actor, the actor with a critic and the step-shaped action value. The threshold-tracking actor
+changes its estimate on the trials whose outcome contradicts it and has no error on the other
+trials. For each model the wrappers return two per-trial columns.
+
+| column | content |
+|---|---|
+| `rl_<label>_value` | expected reward before the outcome of the trial |
+| `rl_<label>_rpe` | reward prediction error of the trial |
+
+| model | `ttModel` arguments after `'family','lnexp','timed','historyLearn','early','fixed'` | expected reward | learning rates |
+|---|---|---|---|
+| policy-gradient actor | `'signal','rate','rule','pg'` | running average of the earlier rewards, with the fixed step $\beta = 0.02$ | `alpha_z` |
+| actor with a critic | `'signal','td','rule','pg'` | value $V$ of the critic | `alpha_z`, `alpha_v` |
+| step-shaped action value | `'rule','stepq'` | $Q(\tau_t)$, the value of the lick time of the trial | `alpha_z` |
+
+The steps for one session:
+
+```matlab
+base   = {'family', 'lnexp', 'timed', 'historyLearn', 'early', 'fixed'};
+models = {[base, {'signal', 'rate', 'rule', 'pg'}], [base, {'signal', 'td', 'rule', 'pg'}], [base, {'rule', 'stepq'}]};
+labels = ["rewardRate", "critic", "stepValue"];
+R = ttFitSessionAll(file, 'models', "rl", 'policyModels', models, 'policyLabels', labels, 'staticModels', "mix", 'outDir', outDir);
+R.fits(R.fits.unit == "session", {'branch', 'label', 'lpd30', 'rLog30'})                               % scores next to the static regression
+R.params(R.params.branch == "rl" & startsWith(R.params.param, "alpha"), {'label', 'param', 'value', 'sd'})   % learning rates
+t = R.trials(R.trials.fitted, {'session', 'bpodTrial', 'lickTime', 'rewarded', 'rl_rewardRate_rpe', 'rl_rewardRate_value'});
+```
+
+1. Fit the session with the models above and with the static regression `mix` as the reference.
+2. Compare the held-out scores `lpd30` and `rLog30` of each model with those of the static
+   regression. A model at or above the regression describes the lick times as well as the
+   regression does.
+3. Read the learning rates with their SD from `R.params`. A learning rate of 0 with SD `NaN` is at
+   its lower bound, which means that the timed lick time does not follow the error in that
+   session. The error of the policy-gradient actor is still defined then, because its baseline has
+   a fixed step.
+4. Take the columns `rl_<label>_rpe` and `rl_<label>_value` from `R.trials` and join them with a
+   per-trial table of another signal on `session` and `bpodTrial`.
+5. Relate the error to the signal within rewarded and within unrewarded trials, because the error
+   and most signals both follow the reward itself. Hold the lick time and the trial number
+   constant, and compare with a null distribution from circular shifts of the error.
+
+`examples/example_rpe_session.m` runs these steps on the recorded example session, draws the
+errors by trial and by lick time, and relates them to a stand-in signal on single trials and in
+bins of the error. The lines to change for a new session are marked `CHANGE` in the script. The
+exact definitions of the two columns are in [Learning signal](#learning-signal).
 
 ### Policy families
 
@@ -441,6 +498,25 @@ $B_t = b_z(t) - m$. The coefficient of column `preCue_<name>` is the parameter `
 The reward rate $\bar r_t$ includes the reward of trial $t$, so for `rate`
 $\delta_t = (1 - \beta)(r_t - \bar r_{t-1})$. The output column `rl_<label>_rho` holds
 $\bar r_{t-1}$, the rate before the trial.
+
+The update of $Q$ for the signal `q` has no normalisation. It diverges when
+$\alpha_q \lVert (1, \log\tau_t, \log^2\tau_t) \rVert^2$ exceeds 2, which occurs for lick times far
+from 1 s.
+
+The output columns `rl_<label>_value` and `rl_<label>_rpe` hold the expected reward before the
+outcome and the signed prediction error that drives the update of the timed location.
+
+| model | `value` | `rpe` |
+|---|---|---|
+| `'signal'` `rate` or `unsigned`, rule `pg` | $\bar r_{t-1}$ | $r_t - \bar r_t = (1 - \beta)(r_t - \bar r_{t-1})$ |
+| `'signal'` `td`, rule `pg` | $V$ before its update | $\delta_t$ |
+| `'signal'` `q`, rule `pg` | $Q(\tau_t)$ before its update | $\delta_t$ |
+| rule `stepq` | $Q(\tau_t)$ with the estimate before its update | $r_t - Q(\tau_t)$ |
+| rules `threshold` and `bayes`, signal `raw`, timed modes `fixed` and `history` | `NaN` | `NaN` |
+
+The values are computed on every trial, including the warmup trials. $\bar r_0 = 0$ and $V = 0$
+at the first trial, so the expected reward of the first trials of a session is below the reward
+rate of the animal.
 
 ### Learning rules for the timed location
 
