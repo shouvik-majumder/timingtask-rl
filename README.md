@@ -1,163 +1,227 @@
 # timingtask-rl
 
-MATLAB models of first-lick times in the self-timed licking task (Yang et al., 2025, Majumder et
-al., 2026). A head-fixed mouse hears a cue and licks. The first lick after the cue is rewarded when
-it comes at or after a required delay. The lick time of a trial is the time from the cue to the
-first lick (s). Training runs through cue association, delay training (the delay increases), a
-fixed delay, and switching between two delays in blocks. The package fits
-the lick times of each session with a lick-time distribution, reinforcement-learning policy models
-and dynamic regressions on trial history, and returns per-trial model quantities for joining with
-neural recordings. A gymnasium implementation of the task for training artificial agents is at
+MATLAB functions that fit models of first lick times in the self-timed licking task (Yang et al.,
+2025, Majumder et al., 2026). In the task a head-fixed mouse hears a cue and licks, and the first
+lick after the cue is rewarded when it comes at or after a required delay. The lick time of a trial
+is the time from the cue to the first lick (s). One call fits one session with every model family
+and returns one table row per trial with the quantities of each model, for use next to recordings
+or imaging of the same trials. Further functions fit all sessions of one animal, a dataset of
+several animals, and hierarchical regressions over a cohort. A gymnasium implementation of the task
+for training artificial agents is at
 [shouvik-majumder/timingtask](https://github.com/shouvik-majumder/timingtask).
 
 ## Contents
 
-- Lick-time distributions: ten families with positive support, focused on a log-normal timed
-  component mixed with an exponential early component, fitted per session and per delay block.
-- Policy models: a trial-by-trial policy whose timed median follows the previous trial and a
-  learning rule (static, history, policy gradient, unsigned error, threshold tracking), fitted by
-  maximum a posteriori with an empirical-Bayes prior over sessions.
-- Dynamic regressions: lick time on the previous two lick times and outcomes with a bias that drifts
-  within the session, filtered causally (log-normal + exponential or Student-t noise).
-- Session wrappers that run all branches on one session or one animal and write one table row per
-  trial. Documentation: [docs/models.md](docs/models.md) (model definitions and fitting),
-  [docs/outputs.md](docs/outputs.md) (files and columns), [docs/neural-data.md](docs/neural-data.md)
-  (joining with photometry, spiking and imaging data).
+| model family | model of the lick time of a trial | functions |
+|---|---|---|
+| Lick-time distributions | independent draws from one distribution, by default a mixture of a log-normal distribution (timed licks) and an exponential distribution (early licks) | `ttDistFamilies`, `ttDistCV` |
+| Policy models | reinforcement-learning models: the lick time that the animal aims for follows the previous trial and a learning rule | `ttModel`, `ttFitSession`, `ttFitAnimal` |
+| Static regressions | regression of log lick time on the lick times and outcomes of the previous trials and on measurements taken before the cue (before-cue covariates), with constant coefficients | `ttStaticRegFit` |
+| Dynamic regressions | the same regression with a bias (intercept) that drifts within the session, estimated by a Kalman filter | `ttRegFitSessions` |
+| Hierarchical regressions | the regression fitted to all sessions of a cohort, with coefficients that vary over sessions and animals | `ttHierFit`, `ttHierDyn`, `ttHierGroupTest` |
+| Recurrent network | a gated recurrent unit (GRU) network run over the trials of a session, trained across animals (Python) | `python/ttgru` |
+
+| document | content |
+|---|---|
+| [docs/usage.md](docs/usage.md) | installation, input data, calls, options, worked examples |
+| [docs/models.md](docs/models.md) | terms, model definitions with equations, parameters, fitting procedures, scores |
+| [docs/outputs.md](docs/outputs.md) | fields, files and table columns of the results |
+| [docs/neural-data.md](docs/neural-data.md) | use of the per-trial quantities with recordings or imaging |
+| [python/README.md](python/README.md) | the recurrent network |
 
 ## Installation
 
-MATLAB R2022a or later with the Optimization Toolbox (`fmincon`, `fminunc`) and the Statistics and
-Machine Learning Toolbox (`gamfit`, `wblfit`, `fitgmdist`, `signrank`, `tiedrank`). The Parallel
-Computing Toolbox is used when a parallel pool is open. No pool is started by the wrappers.
+MATLAB R2022a or later with the Optimization Toolbox and the Statistics and Machine Learning
+Toolbox. The Parallel Computing Toolbox is optional.
 
 ```
-git clone git@github.com:shouvik-majumder/timingtask-rl.git
+git clone https://github.com/shouvik-majumder/timingtask-rl.git
 ```
 
 ```matlab
 cd timingtask-rl
-ttSetup                              % adds src/* to the path
-addpath tests, run_tests             % consistency and round-trip tests
+ttSetup                  % adds the folders of src to the path
 ```
+
+The tests are run with `addpath tests`, then `run_tests` and `test_hier`.
 
 ## Usage
 
-### Input
-
-A session is read from a Bpod session file (variable `SessionData`, file name
-`<animal>_<protocol>_<yyyymmdd>_<HHMMSS>.mat`) or from the laboratory's processed session file
-(variable `S`, file name `<animal>_<yymmdd>_<HHMMSS>.mat`). `ttLoadSession` returns one row per trial
-with `trialNum`, `bpodTrial`, `lickTime` (s), `outcome` (0 early lick, 1 reward, 2 no response,
-3 no-cue trial), `rewarded`, `delay` (s), `cued` and `noCue`. Models are fitted to the cued trials:
-outcome 0 or 1 with a first lick after the cue and a defined delay. A trial table with at least
-`lickTime`, or a structure with fields `tau` (s) and `R` (0/1), is also accepted.
-
 ### One session
 
-```matlab
-ttSetup
-R = ttFitSessionAll('D:\data\M01\M01_TimingTask_20250221_155134.mat', 'outDir', 'D:\fits\M01', 'plot', true);
-R.trials          % one row per trial: behaviour and the quantities of every model
-R.fits            % one row per fit: log-likelihood, BIC, scores on the last 30 % of the fitted trials
-```
-
-Options: `'dropFirst', 50` removes the first 50 trials of the session before fitting.
-`'policyModels'` and `'regModels'` replace the default models, `'distFamily'` the distribution
-family. The policy models are fitted under the default prior of `ttPrior`, and the regression
-settings on the session itself.
-
-### One animal
+`ttFitSessionAll` reads one session and fits the lick-time distribution, the policy models and the
+static and dynamic regressions. The input is a Bpod session file (variable `SessionData`), a
+processed session file (variable `S`), or a trial table with the lick time (s), the reward and the
+required delay (s) of every trial.
 
 ```matlab
-R = ttFitAnimalAll('D:\data', 'M01', 'outDir', 'D:\fits\M01', 'plot', true, ...
-                   'buildOptions', {'pattern', fullfile('*', 'Session Data', '*.mat')});
-R.summary         % one row per session
-R.trials          % the per-trial tables of all sessions
+root   = 'D:\data';                      % folder with one subfolder per animal
+outDir = 'D:\fits';                      % folder for the results
+file   = fullfile(root, 'M01', 'TimingTask', 'Session Data', 'M01_TimingTask_20250221_155134.mat');
 ```
 
-The first argument is a folder with one subfolder per animal. The `'pattern'` above reads Bpod files
-in `<animal>/<protocol>/Session Data/`. Without it, `ttBuildDataset` reads the `.mat` files directly
-in `<animal>/`. Sessions with fewer than 50 cued trials are not loaded (`ttBuildDataset` option
-`'minTrials'`). A dataset built beforehand by `ttBuildDataset` can be passed in place of the folder.
-The policy models are fitted with an empirical-Bayes prior over the animal's sessions. The
-regression settings of a session are fitted on the other sessions of its training phase (two folds
-by alternating order) when the phase has two or more sessions, and on the session itself otherwise.
+```matlab
+R = ttFitSessionAll(file, 'outDir', outDir, 'plot', true);
+```
+
+| field | content |
+|---|---|
+| `R.trials` | one row per trial: lick time, outcome, required delay, and the per-trial quantities of every model, such as the predicted lick time, the median of timed licks under a policy model, and the drifting bias of a dynamic regression |
+| `R.fits` | one row per model: log-likelihood and prediction scores |
+| `R.params` | one row per fitted parameter: value and standard deviation (SD) |
+
+The call writes `<session>_fits.mat` (variable `R`) and `<session>_trials.csv` to `outDir`, and
+six figures per session: lick times with the model quantities by trial, fitted densities, observed
+against predicted lick times, scores, a check of the fitted distributions, and coefficients. By
+default every model is fitted a second time on the first 70 % of the trials, and the scores in
+`R.fits` are computed on the last 30 %.
+
+```matlab
+R.fits(R.fits.unit == "session", {'branch', 'label', 'llPerTrial', 'lpd30', 'rLog30', 'mae30'})
+R.trials(101:105, {'trialNum', 'lickTime', 'rl_threshold_timedMedian', 'reg_TR2_mix_bias'})
+R.params(R.params.label == "threshold", {'param', 'value', 'sd'})
+```
+
+| column of `R.fits` | meaning |
+|---|---|
+| `llPerTrial` | log-likelihood per trial of the fit to all trials |
+| `lpd30` | log density of the observed lick time, mean over the last 30 % of the trials |
+| `rLog30` | correlation of the log predicted lick time with the log observed lick time on the last 30 % |
+| `mae30` | median absolute error of the predicted lick time on the last 30 % (s) |
+
+A per-trial column is named `<family>_<model>_<quantity>`, with the family prefix `dist`
+(lick-time distribution), `rl` (policy models), `sreg` (static regressions) or `reg` (dynamic
+regressions). `rl_threshold_timedMedian` is the median of timed licks under the threshold-tracking
+policy model (s), and `reg_TR2_mix_bias` is the bias of the dynamic regression as a lick time (s).
+
+### Several sessions
+
+Each session file is fitted by its own call. `ttCollectFits` stacks the saved results into one
+table per kind.
+
+```matlab
+files = dir(fullfile(root, 'M01', 'TimingTask', 'Session Data', '*.mat'));
+fitDir = fullfile(outDir, 'sessions');
+for k = 1:numel(files)
+    ttFitSessionAll(fullfile(files(k).folder, files(k).name), 'models', "quick", 'outDir', fitDir, 'verbose', false);
+end
+C = ttCollectFits(fitDir, 'write', true);
+```
+
+`C.sessions` has one row per session with one column per fitted parameter and score. `C.trials`,
+`C.fits` and `C.params` are the tables of the sessions stacked, keyed by `session` and `trialNum`.
+`'write', true` saves them as `sessions.csv`, `trials.csv`, `fits.csv` and `params.csv`. The
+preset `"quick"` fits one model per family. The default preset `"all"` fits eleven models.
+
+### Fits across sessions and animals
+
+The functions below fit several sessions together. A single-session analysis is complete without
+them.
+
+`ttFitAnimalAll` fits all sessions of one animal in one call and shares priors and filter settings
+across the sessions of the animal. The shared quantities are described in
+[docs/usage.md](docs/usage.md#all-sessions-of-one-animal).
+
+```matlab
+D = ttBuildDataset(root, "M01", 'pattern', fullfile('*', 'Session Data', '*.mat'));
+R = ttFitAnimalAll(D, 'M01', 'models', "quick", 'outDir', fullfile(outDir, 'M01'));
+```
+
+`ttFitDatasetAll` fits every animal of a dataset and stacks the results. Group labels of the animals are copied to the output tables and enter no fit.
+`ttGroupCompare` compares a per-session measure between two groups with the animal as the unit.
+The options are described in [docs/usage.md](docs/usage.md#a-dataset-of-several-animals).
+
+```matlab
+G = table(["M01"; "M02"; "M03"; "M04"], ["wt"; "wt"; "mut"; "mut"], 'VariableNames', {'animal', 'group'});
+D = ttBuildDataset(root, G.animal, 'groups', G, 'pattern', fullfile('*', 'Session Data', '*.mat'));
+R = ttFitDatasetAll(D, fullfile(outDir, 'dataset'), 'models', "quick");
+```
+
+`ttFitCohort` fits all sessions of a cohort in one regression in which
+the coefficients of a session depend on its training phase, on its animal and on the session, and
+it tests differences between groups of animals. The steps are described in
+[docs/usage.md](docs/usage.md#hierarchical-regression-over-a-cohort).
+
+```matlab
+D = ttHierSimulate('nAnimals', 24, 'nTrials', 250, 'seed', 1);      % simulated cohort, in place of ttBuildDataset
+H = ttFitCohort(D, fullfile(outDir, 'cohort'), 'pairs', ["L1_mut", "L1_wt"], 'groupOptions', {'nPerm', 200});
+```
 
 ### Examples
 
-| script | content |
-|---|---|
-| `examples/example_fit_session.m` | `ttFitSessionAll` on a simulated session with two delays |
-| `examples/example_fit_animal.m` | `ttFitAnimalAll` on a simulated animal with four sessions |
-| `examples/example_join_neural.m` | join of fit tables with a simulated per-trial neural table, alignment check, within-session partial correlation with a circular-shift null, hierarchical bootstrap |
-| `examples/example_session.m` | the core policy models on the recorded session `data/example_session.mat` |
-| `examples/example_simulated.m` | across-animal pipeline on simulated animals: distribution comparison, policy fits, held-out evaluation, group comparison |
-| `examples/example_dataset.m` | template of the across-animal pipeline for a folder of recorded sessions |
+| script in `examples` | content | run time |
+|---|---|---|
+| `example_fit_session.m` | one session: default call on the recorded example session, result tables, simulated session with before-cue covariates, preset `"quick"`, shuffle control | about 3 min |
+| `example_collect_sessions.m` | several session files fitted one by one and collected into tables | about 45 s |
+| `example_join_neural.m` | per-trial model quantities joined with a per-trial neural table | about 75 s |
+| `example_fit_animal.m` | all sessions of one simulated animal | about 6.5 min |
+| `example_fit_dataset.m` | simulated dataset of six animals in two groups, group comparison | about 4 min |
+| `example_cohort.m` | hierarchical regressions and group test on a simulated cohort | about 72 s |
 
-### Across animals
-
-```matlab
-D = ttBuildDataset(root, animals, 'groups', G);             % G: table with columns animal, group
-ttDistCV(D, outDir); ttDistSummary(outDir);                  % distribution comparison
-ttFitAll(D, ttModelSet('core'), outDir);                     % policy models per animal
-ttHeldOut(D, outDir); C = ttCompare(outDir);                 % held-out scores and contrasts
-P = ttParamTable(outDir, 'lnexp_ThistoryLearn_Efixed_Rthreshold');
-G = ttGroupCompare(P, 'alpha_up', 'A', 'B', 'by', 'phase', 'transform', @log10);
-```
-
-`ttGroupCompare` reports the difference of per-animal medians between two groups with a
-hierarchical bootstrap interval (animals, then sessions) and a permutation p value over animal
-labels.
+The scripts run from the repository folder after `ttSetup` and `addpath examples`, and write to
+the folder `output`.
 
 ## Outputs
 
-| output | content |
-|---|---|
-| `<session>_fits.mat` | variable `R`: per-trial table, per-fit table, parameter table, fitted distributions, policy parameters, regression settings, options |
-| `<session>_trials.csv` | per-trial table, one row per trial of the session keyed by `session` and `trialNum`, with `bpodTrial`. Columns `dist_*` (distribution), `rl_<label>_*` (policy models) and `reg_<label>_*` (regressions), `NaN` on trials that are not fitted |
-| `<animal>_summary.csv`, `<animal>_summary.mat` | per-session table of `ttFitAnimalAll`: stage, phase, trial counts, distribution summaries, log-likelihood per trial and scores on the last 30 % of the fitted trials per model, regression settings mode |
-| `<session>_dist.png`, `_rl.png`, `_reg.png`, `_summary.png` | lick times with the required delay and the model quantities, fitted densities, predicted against observed lick times |
+| output | rows | content |
+|---|---|---|
+| `R.trials`, `<session>_trials.csv` | trials | behaviour, before-cue covariates and the per-trial quantities of every model |
+| `R.fits` | models | number of parameters, log-likelihood, Bayesian information criterion (BIC), scores |
+| `R.params` | fitted quantities | value and SD |
+| `R.density` | lick times on a grid | fitted density of every model (1/s) |
+| `C.sessions`, `sessions.csv` | sessions | one column per fitted parameter and score |
+| `C.trials`, `trials.csv` | trials of all sessions | the per-trial tables stacked |
+| `<session>_<figure>.png` | | six figures per session |
+| `H.sessions`, `H.fixed`, `H.variance`, `H.group` | sessions, coefficients, variance components, group effects | results of the hierarchical regressions |
 
-Every column is defined in [docs/outputs.md](docs/outputs.md), including whether it is computed
-before the trial or from the trial's own lick and outcome.
+Every column is listed with its unit in [docs/outputs.md](docs/outputs.md).
 
 ## Package layout
 
-| folder | content |
-|---|---|
-| `src/data` | session loading (`ttLoadSession`), dataset building, stage classification, phase assignment, simulated datasets |
-| `src/dist` | lick-time distribution families and their cross-validated comparison |
-| `src/policy` | policy models, forward pass, simulation, MAP and empirical-Bayes fitting, held-out evaluation, update test, parameter recovery |
-| `src/regression` | dynamic regressions (Kalman filters, settings fitting) and static regressions |
-| `src/wrappers` | `ttFitSessionAll`, `ttFitAnimalAll` and their private helpers |
-| `src/groups` | per-session parameter tables, group trajectories, group comparison |
-| `src/plots` | session and distribution figures |
-| `examples` | example scripts |
-| `tests` | `run_tests.m` |
-| `data` | `example_session.mat`, one de-identified recorded session |
-| `docs` | model definitions, output columns, joining with neural data |
+```
+ttSetup.m          adds the folders of src to the path
+src/data           session loading, dataset structure, training phases, before-cue covariates, simulated datasets
+src/dist           lick-time distributions
+src/policy         policy models: definition, likelihood, priors, fits, held-out scores, parameter recovery
+src/regression     static and dynamic regressions
+src/hier           hierarchical regressions and group test
+src/wrappers       ttFitSessionAll, ttCollectFits, ttFitAnimalAll, ttFitDatasetAll
+src/groups         group comparison and per-session parameter tables
+src/plots          figures
+examples           scripts on simulated data and on the recorded example session
+tests              run_tests.m, test_hier.m
+data               example_session.mat
+python             recurrent network (ttgru)
+docs               documentation
+```
 
 ## References
 
-Yang, Z., Inagaki, M., Gerfen, C. R., Fontolan, L. and Inagaki, H. K. (2025). Integrator dynamics
-in the cortico-basal ganglia loop for flexible motor timing. *Nature* 649, 1244-1253.
-https://doi.org/10.1038/s41586-025-09778-2
+Harrison, P. J. and Stevens, C. F. (1976). Bayesian forecasting. *Journal of the Royal Statistical
+Society, Series B* 38, 205-247.
 
 Majumder, S., Hirokawa, K., Yang, Z., Jain, A., Paletzki, R., Gerfen, C. R., Fontolan, L.,
 Romani, S., Yasuda, R. and Inagaki, H. K. (2026). Complementary roles of cell-type-specific
 plasticity in shaping neocortical dynamics for learning action timing. *Nature Communications* 17,
 8353. https://doi.org/10.1038/s41467-026-74869-1
 
-Roshgadol, J., Chouinard, J. A., Majumder, S., Scott, E. L., et al. Sensitive dLight3 for imaging
-broad-spectrum dopamine events across brain regions. Preprint, PMC12393496.
-
-Williams, R. J. (1992). Simple statistical gradient-following algorithms for connectionist
-reinforcement learning. *Machine Learning* 8, 229-256. https://doi.org/10.1007/BF00992696
+Meinhold, R. J. and Singpurwalla, N. D. (1989). Robustification of Kalman filter models. *Journal
+of the American Statistical Association* 84, 479-486.
 
 Pearce, J. M. and Hall, G. (1980). A model for Pavlovian learning: variations in the effectiveness
 of conditioned but not of unconditioned stimuli. *Psychological Review* 87, 532-552.
 https://doi.org/10.1037/0033-295X.87.6.532
 
+Rauch, H. E., Tung, F. and Striebel, C. T. (1965). Maximum likelihood estimates of linear dynamic
+systems. *AIAA Journal* 3, 1445-1450. https://doi.org/10.2514/3.3166
+
+Williams, R. J. (1992). Simple statistical gradient-following algorithms for connectionist
+reinforcement learning. *Machine Learning* 8, 229-256. https://doi.org/10.1007/BF00992696
+
+Yang, Z., Inagaki, M., Gerfen, C. R., Fontolan, L. and Inagaki, H. K. (2025). Integrator dynamics
+in the cortico-basal ganglia loop for flexible motor timing. *Nature* 649, 1244-1253.
+https://doi.org/10.1038/s41586-025-09778-2
+
 ## License
 
-MIT, see `LICENSE`.
+MIT License ([LICENSE](LICENSE)).
