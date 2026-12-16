@@ -68,12 +68,15 @@ function R = ttFitAnimalAll(in, animal, varargin)
 %     R.summary   one row per session: animal, session, sessionIndex, stage, phase, nTrials, nCued,
 %                 nFitted, nDelayBlocks, dist_median_s, dist_weightEarly, dist_llPerTrial, and per
 %                 policy model rl_<label>_llPerTrial, rl_<label>_mae30 (s), rl_<label>_r30, per
-%                 dynamic regression reg_<label>_llPerTrial, reg_<label>_ll30, reg_<label>_mae30 (s),
-%                 reg_<label>_r30, reg_<label>_settingsMode, then group (when the dataset has it)
+%                 dynamic regression reg_<label>_llPerTrial, reg_<label>_ll30 (ll30 of
+%                 ttRegFitSessions for the whole-session fit: mean log predictive density on the
+%                 last 30 %, in every scoring mode), reg_<label>_mae30 (s), reg_<label>_r30,
+%                 reg_<label>_settingsMode, then group (when the dataset has it)
 %                 and one column per fitted quantity and score of the session, named
 %                 <branch>_<label>_<param> (values of R.params with unit "session") and
 %                 <branch>_<label>_<score> (llPerTrial, mae30, r30, rLog30, lpd30, maeAll,
-%                 rLogAll, lpdAll, and with shuffled copies the scores with the suffix _sh)
+%                 rLogAll, lpdAll, and with shuffled copies the scores with the suffix _sh).
+%                 Every score column holds the value of R.fits.
 %     R.trials, R.fits, R.params   the per-session tables stacked
 %     R.prior     per policy model: label, shortName, prior (ttFitAnimal Res.prior)
 %     R.static    per static regression: label, name, info (ttStaticRegFit: per phase the prior

@@ -20,8 +20,8 @@ function Res = ttFitAnimal(D, animal, model, varargin)
 %
 %   Sessions run in parallel when a parallel pool is open (no pool is started).
 %
-%   Res.params  one row per session: parameters, logLik, llPerTrial, BIC, AIC, nTrials, exitflag,
-%               plus the session columns of D.sessions
+%   Res.params  one row per session: parameters, logLik, llPerTrial, BIC, AIC, exitflag, nFit
+%               (number of trials in the likelihood), plus the session columns of D.sessions
 %   Res.sd      with 'sd' true, one row per session: session and the posterior SD of every
 %               parameter (ttPosteriorSD under the final prior, NaN for a parameter at a bound)
 %   Res.trials  one row per fitted trial: session, trialNum, tau, R, delay, loglik, timedMedian,

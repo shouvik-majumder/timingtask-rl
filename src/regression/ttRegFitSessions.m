@@ -82,11 +82,11 @@ function [P, S, settings] = ttRegFitSessions(Bs, varargin)
 %   history long.
 %   S, one row per session: session, sessionIndex, phase, animal, group, model, settingsMode,
 %   fitIndex (element of settings), nTrials, nRows, scores on design rows 21..n: ll (mean logLik),
-%   mae and meanAbs (median and mean |lickTime - pred|, s), r and rLog (correlation of pred with lick
-%   time and log lick time), madExplained (1 - mae / median |lickTime - mean|), madExplainedMed (the
+%   mae and meanAbs (median and mean |lickTime - pred|, s), r (correlation of pred with lick time),
+%   rLog (correlation of log pred with log lick time), madExplained (1 - mae / median |lickTime - mean|), madExplainedMed (the
 %   same around the median), r2 (1 - sum (lickTime - predMean)^2 / sum (lickTime - mean)^2), nScored,
 %   and on the last 30 % (trials from max(round(0.7 n) + 1, design row 21), n trials with a lick):
-%   ll30, mae30, rLog30, nScored30. Also maeTimed (median |lickTime - predTimed|), meanW, meanQexp,
+%   ll30, mae30, rLog30 (the same definitions on those trials), nScored30. Also maeTimed (median |lickTime - predTimed|), meanW, meanQexp,
 %   rComp (correlation of w with qExp), wEnd, rateEnd, startGap (difference of the objective between
 %   the two starts), the settings p0Bias, p0Hist, vBias, s2, nu, wExp (exponential weight at the
 %   start of the session, or at average history in the short block for mix "hist"), rateExp, nW, nR,
@@ -210,8 +210,8 @@ err = log(ys) - log(max(pd, realmin)); err(pd <= 0) = NaN;
 tr = table(q.tnum(idx), ys, pd, pmn, pv, pt, w, rt, qe, lp, err, bias, bpost, bpost - bias, z, K.bPred, sdp, bsm, sds, pit, ...
     'VariableNames', {'trialNum', 'lickTime', 'pred', 'predMean', 'predVar', 'predTimed', 'w', 'rate', 'qExp', 'logLik', 'err', 'bias', 'biasPost', 'biasStep', 'longBlock', 'coef', 'biasSD', 'biasSmooth', 'biasSmoothSD', 'pit'});
 k = (21:n)'; k3 = (max(21, round(0.7 * numel(q.y)) + 1 - idx(1) + 1):n)';
-e = ys(k) - pd(k); e0 = ys(k) - mean(ys(k)); r = NaN; rl = NaN; if numel(k) > 5 && std(pd(k)) > 0, r = corr(pd(k), ys(k)); rl = corr(pd(k), log(ys(k))); end
-rl3 = NaN; if numel(k3) > 5 && std(pd(k3)) > 0, rl3 = corr(pd(k3), log(ys(k3))); end
+e = ys(k) - pd(k); e0 = ys(k) - mean(ys(k)); r = NaN; rl = NaN; lpd = log(max(pd, realmin)); if numel(k) > 5 && std(pd(k)) > 0, r = corr(pd(k), ys(k)); rl = corr(lpd(k), log(ys(k))); end
+rl3 = NaN; if numel(k3) > 5 && std(pd(k3)) > 0, rl3 = corr(lpd(k3), log(ys(k3))); end
 rc = NaN; if numel(k) > 5 && std(w(k)) > 1e-9, rc = corr(w(k), qe(k)); end
 row = table(numel(q.y), n, mean(lp(k)), median(abs(e)), mean(abs(e)), r, rl, 1 - median(abs(e)) / median(abs(e0)), 1 - median(abs(e)) / median(abs(ys(k) - median(ys(k)))), ...
     1 - sum((ys(k) - pmn(k)).^2) / sum(e0.^2), numel(k), mean(lp(k3)), median(abs(ys(k3) - pd(k3))), rl3, numel(k3), median(abs(ys(k) - pt(k))), mean(w(k)), mean(qe(k)), rc, w(end), rt(end), ...

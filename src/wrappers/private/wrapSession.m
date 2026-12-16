@@ -35,7 +35,7 @@ for k = 1:numel(reg)
     pre = "reg_" + reg(k).label + "_"; T = addCols(T, reg(k).cols, pre); S = reg(k).S; dn.("reg_" + reg(k).label) = reg(k).dens;
     ll = sum(reg(k).cols.logLik); if isempty(S), ll = NaN; end; sc = score(T, T.(pre + "pred"), T.(pre + "logLik"));
     fits{end+1} = fitRow(ses, "reg", reg(k).spec.name, reg(k).label, "session", height(reg(k).cols), NaN, ll, NaN, sc); %#ok<AGROW>
-    q = ["p0Bias", "p0Hist", "vBias", "s2", "nu", "wExp", "rateExp", "ll", "mae", "rLog", "ll30", "mae30", "rLog30", "biasSmoothMean"]; v = nan(numel(q), 1); sd = v;
+    q = ["p0Bias", "p0Hist", "vBias", "s2", "nu", "wExp", "rateExp", "biasSmoothMean"]; v = nan(numel(q), 1); sd = v;
     if ~isempty(S), v = arrayfun(@(c) double(S.(c)), q)'; q = [q, "coef_" + S.coefNames]; v = [v; S.coef']; sd = [sd; S.coefSD']; end %#ok<AGROW>
     prm{end+1} = paramRows(ses, "reg", reg(k).spec.name, reg(k).label, "session", q', v, sd); %#ok<AGROW>
 end
@@ -43,7 +43,7 @@ for k = 1:numel(sreg)
     pre = "sreg_" + sreg(k).label + "_"; T = addCols(T, sreg(k).cols, pre); S = sreg(k).S; dn.("sreg_" + sreg(k).label) = sreg(k).dens;
     ll = sum(sreg(k).cols.logLik); np = NaN; nt = height(sreg(k).cols); if isempty(S), ll = NaN; else, np = numel(S.coef) + 2 + isinf(S.nu); end; sc = score(T, T.(pre + "pred"), T.(pre + "logLik"));
     fits{end+1} = fitRow(ses, "sreg", sreg(k).name, sreg(k).label, "session", nt, np, ll, -2 * ll + np * log(nt), sc); %#ok<AGROW>
-    q = ["scale", "nu", "wExp", "rateExp", "tau", "ll", "mae", "rLog", "ll30", "mae30", "rLog30"]; v = nan(numel(q), 1); sd = v;
+    q = ["scale", "nu", "wExp", "rateExp", "tau"]; v = nan(numel(q), 1); sd = v;
     if ~isempty(S), v = arrayfun(@(c) double(S.(c)), q)'; q = [q, "coef_" + S.coefNames]; v = [v; S.coef']; sd = [sd; S.coefSD']; end %#ok<AGROW>
     prm{end+1} = paramRows(ses, "sreg", sreg(k).name, sreg(k).label, "session", q', v, sd); %#ok<AGROW>
 end

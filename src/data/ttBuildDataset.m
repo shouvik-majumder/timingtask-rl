@@ -1,12 +1,13 @@
 function D = ttBuildDataset(root, animals, varargin)
-%TTBUILDDATASET  Dataset structure from a folder of processed session files.
+%TTBUILDDATASET  Dataset structure from a folder of processed session files (variable S) or Bpod session files (variable SessionData).
 %
 %   D = ttBuildDataset(root, animals)
 %   D = ttBuildDataset(root, animals, 'groups', G, 'minTrials', 50, 'pattern', '*.mat', 'stageOptions', {...})
 %
-%   root      folder with one subfolder per animal, each holding one .mat file per session
-%             (processed structure S or Bpod SessionData, see ttLoadSession); the folder name may
-%             differ from the animal name in letter case. 'pattern' may contain folders, for example
+%   root      folder with one subfolder per animal, each holding one .mat file per session, a
+%             processed session file (variable S) or a Bpod session file (variable SessionData),
+%             see ttLoadSession. The folder name may differ from the animal name in letter case.
+%             'pattern' may contain folders, for example
 %             fullfile('*', 'Session Data', '*.mat') for the Bpod layout <animal>/<protocol>/Session Data
 %   animals   cell array or string array of animal names
 %   groups    optional table with columns animal and group (and any others, kept in D.sessions)

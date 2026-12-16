@@ -58,7 +58,7 @@ function R = ttFitSessionAll(in, varargin)
 %                       "none"     no second fit. Scores of the whole-session fit on the last 30 %
 %                                  of its own fitted trials.
 %     'shuffle'       "all" (default), "order" or "covariates" (see Scoring)
-%     'nShuffle'      number of shuffled copies. Default 1.
+%     'nShuffle'      number of shuffled copies fitted in the modes "shuffle" and "both". Default 1.
 %     'shuffleSeed'   seed of the permutations. Copy c uses shuffleSeed + c - 1. Default 1.
 %     'dropFirst'     number of trials removed from the start of the session before fitting, counted
 %                     over all trials in trialNum order (cued or not). Default 0.
@@ -67,7 +67,8 @@ function R = ttFitSessionAll(in, varargin)
 %     'nStarts'       starts of the MAP fit of each policy model (ttFitSession). Default 3.
 %     'animal', 'session'   names written to the tables (default: from the input)
 %     'outDir'        when given, R is saved to <outDir>/<session>_fits.mat, the trial table to
-%                     <session>_trials.csv and, with 'plot', the figures to <session>_<branch>.png
+%                     <session>_trials.csv and, with 'plot', the figures to <session>_<figure>.png
+%                     with the figure names overview, density, prediction, scores, pit, coef
 %                     (ttCollectFits reads the saved results of many sessions into one set of tables)
 %     'plot'          ttPlotSessionFit figures. Default false.
 %
@@ -177,8 +178,10 @@ function R = ttFitSessionAll(in, varargin)
 %                heldOut, scoring (mode), nShuffle
 %   R.params   one row per fitted quantity: session, branch, model, unit, param, value, sd, label.
 %              Policy parameters with the posterior SD and exitflag, distribution summaries of
-%              ttDistFamilies, regression settings and scores, and the regression coefficients
-%              coef_<name> with their SD (dynamic: filtered coefficients after the last trial).
+%              ttDistFamilies, regression settings, and the regression coefficients coef_<name>
+%              with their SD (dynamic: filtered coefficients after the last trial). Scores are
+%              rows of R.fits only. The scores computed by ttRegFitSessions and ttStaticRegFit
+%              for the whole-session fit are in R.reg(k).S and R.sreg(k).S.
 %   R.split    for "split" and "both", one row per fitted trial: session, trialNum, lickTime (s), inFit
 %              (fitting trial), scored, and per model <branch>_<label>_pred (predicted median under
 %              the fit on the first 70 %, s) and <branch>_<label>_logLik (log 1/s), with dist_pred
@@ -190,7 +193,8 @@ function R = ttFitSessionAll(in, varargin)
 %   R.sreg     per static regression: label, name, S (ttStaticRegFit session row), info
 %   R.reg      per dynamic regression: label, name, S (ttRegFitSessions session row), settings
 %   R.settings source, animal, session, dropFirst, trial counts, model lists, covariates, skipped
-%              models, options, scoring, shuffle, nShuffle, shuffleSeed, nFitSplit (nFit)
+%              models, options, scoring, shuffle, nShuffle (number of shuffled copies fitted, 0
+%              in the modes "split" and "none"), shuffleSeed, nFitSplit (nFit)
 p = inputParser;
 p.addParameter('outDir', '', @(x) ischar(x) || isstring(x)); p.addParameter('dropFirst', 0, @(x) isnumeric(x) && x >= 0);
 p.addParameter('models', "all", @(x) ischar(x) || isstring(x) || iscellstr(x));

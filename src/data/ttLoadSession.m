@@ -1,5 +1,5 @@
 function T = ttLoadSession(S, varargin)
-%TTLOADSESSION  Trial table of one session from the laboratory's processed session structure or from a Bpod session file.
+%TTLOADSESSION  Trial table of one session from a processed session file (variable S) or a Bpod session file (variable SessionData).
 %
 %   T = ttLoadSession(S)
 %   T = ttLoadSession(S, 'animal', 'M01', 'session', 'M01_250221_155134')
@@ -7,14 +7,15 @@ function T = ttLoadSession(S, varargin)
 %   T = ttLoadSession(file)
 %
 %   Inputs
-%     S            the structure saved by the laboratory's session processing (one .mat file per
-%                  session, variable S). The fields used:
+%     S            the structure of a processed session file (one .mat file per session, variable
+%                  S). The fields used:
 %                    S.Trial.firstLickTime        first lick after the cue, s (NaN when none)
 %                    S.Trial.ResponseTypeVector   0 early lick, 1 reward, 2 no response, 3 no-cue trial
 %                    S.TrialSetting.DelayPeriod   delay of each trial, s
 %                    S.numTrimmedTrials           trials removed before the first kept trial (optional)
-%     SessionData  the structure saved by Bpod (RawEvents, TrialSettings, nTrials). Every trial is
-%                  read with the rules of the laboratory's processing: the cue is the start of state
+%     SessionData  the structure of a Bpod session file (variable SessionData, with RawEvents,
+%                  TrialSettings, nTrials). Every trial is read with the rules that produce the
+%                  processed session file: the cue is the start of state
 %                  SamplePeriod (NoSoundTrial on no-cue trials), the first lick is the first Port1In
 %                  event after it, the outcome comes from the states Reward, NoResponse, EarlyLick,
 %                  EarlyLickSample, NoSoundTrial, and the delay is TrialSettings.currentDelay

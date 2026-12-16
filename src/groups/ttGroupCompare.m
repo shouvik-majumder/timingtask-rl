@@ -2,14 +2,18 @@ function G = ttGroupCompare(P, measure, groupA, groupB, varargin)
 %TTGROUPCOMPARE  Difference of a per-session measure between two groups of animals, with animal as the unit.
 %
 %   G = ttGroupCompare(P, 'alpha_up', 'Het', 'WT')
-%   G = ttGroupCompare(P, measure, groupA, groupB, 'by', 'phase', 'nBoot', 2000, 'transform', @log10)
+%   G = ttGroupCompare(P, measure, groupA, groupB, 'by', 'phase', 'nBoot', 2000, 'nPerm', 2000, 'seed', 1, 'transform', @log10)
 %
 %   P is a table with columns animal, group, the measure, and the column named by 'by' (default
 %   phase). For every level of 'by': the per-animal median of the measure, the group medians of
 %   those per-animal values, their difference (A minus B), a hierarchical bootstrap interval
 %   (resample animals within group, then sessions within animal; nBoot replicates) and a
 %   permutation p-value (animal labels shuffled between groups, nPerm replicates). Sessions with a
-%   non-finite measure are dropped.
+%   non-finite measure are dropped. A level enters G when each group has at least two animals
+%   with a finite measure at that level.
+%   Options: 'by' (default 'phase'), 'nBoot' (default 2000), 'nPerm' (default 2000), 'seed' (seed
+%   of the random stream of the bootstrap and the permutations, default 1), 'transform' (function
+%   applied to the measure before the medians, default the identity).
 p = inputParser; p.addParameter('by', 'phase', @ischar); p.addParameter('nBoot', 2000, @isnumeric); p.addParameter('nPerm', 2000, @isnumeric); p.addParameter('transform', @(x) x, @(x) isa(x, 'function_handle')); p.addParameter('seed', 1, @isnumeric); p.parse(varargin{:}); o = p.Results;
 rs = RandStream('mt19937ar', 'Seed', o.seed); rows = {};
 P = P(isfinite(P.(measure)), :); P.value = o.transform(P.(measure));

@@ -37,7 +37,8 @@ function files = ttPlotSessionFit(R, varargin)
 %                 same on every trial has no correlation, and its row carries the text
 %                 "constant prediction".
 %     pit         per model: histogram of the model CDF at the observed lick times of the fitted
-%                 trials (uniform for a calibrated model, dotted line)
+%                 trials. The histogram is flat (dotted line) when the predicted distribution
+%                 matches the lick times.
 %     coef        coefficients with +-1.96 SD: history weights of the timed location of the
 %                 policy models, history coefficients of the static and of the dynamic
 %                 regressions, and the covariate coefficients of every model that has them

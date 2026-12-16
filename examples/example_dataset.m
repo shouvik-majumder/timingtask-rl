@@ -1,7 +1,7 @@
 %EXAMPLE_DATASET  Fit the core models to a folder of recorded sessions and compare two groups of animals.
 %
-%   Expected layout: <dataRoot>/<animal>/<animal>_<yymmdd>_<HHMMSS>.mat, each file holding the
-%   laboratory's session structure S (ttLoadSession). The group table assigns animals to groups.
+%   Expected layout: <dataRoot>/<animal>/<animal>_<yymmdd>_<HHMMSS>.mat, each file a processed
+%   session file (variable S, ttLoadSession). The group table assigns animals to groups.
 root = ttSetup(); outDir = fullfile(root, 'output', 'dataset'); if ~exist(outDir, 'dir'), mkdir(outDir); end
 dataRoot = fullfile(root, 'data', 'sessions');              % replace with the data folder
 groups = table(["M01"; "M02"; "M03"; "M04"], ["mutant"; "control"; "mutant"; "control"], 'VariableNames', {'animal', 'group'});

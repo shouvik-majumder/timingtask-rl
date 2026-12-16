@@ -57,7 +57,7 @@ function [P, S, info] = ttStaticRegFit(Bs, varargin)
 %   without the prefix preCue_), coef, coefSD, coefPrior (m0), coefCentre (constant subtracted from
 %   each regressor), scale (sigma or s, log s), nu, wExp, rateExp (1/s), logLik (sum over the design
 %   rows), scores on design rows 21..n: ll (mean logLik), mae (median |lickTime - pred|, s), rLog
-%   (correlation of pred with log lick time), and on the last 30 % (trials from max(round(0.7 n) + 1,
+%   (correlation of log pred with log lick time), and on the last 30 % (trials from max(round(0.7 n) + 1,
 %   design row 21)): ll30, mae30, rLog30, nScored30.
 %   info, one element per group: group, sessions, tau, evidence (one value per tau), pool (pooled
 %   fit: theta, scale, nu, w, rate).
@@ -109,7 +109,7 @@ for g = 1:numel(gl)
         end
         P{s} = table(repmat(sname(s), m, 1), q.tnum, q.t, mu, pd, lp, q.y - log(pd), qe, pit, q.fit, 'VariableNames', {'session', 'trialNum', 'lickTime', 'mu', 'pred', 'logLik', 'err', 'qExp', 'pit', 'inFit'});
         kk = (21:m)'; k3 = (q.first30:m)'; rl = NaN; rl3 = NaN;
-        if numel(kk) > 5 && std(pd(kk)) > 0, rl = corr(pd(kk), q.y(kk)); end, if numel(k3) > 5 && std(pd(k3)) > 0, rl3 = corr(pd(k3), q.y(k3)); end
+        lpd = log(max(pd, realmin)); if numel(kk) > 5 && std(pd(kk)) > 0, rl = corr(lpd(kk), q.y(kk)); end, if numel(k3) > 5 && std(pd(k3)) > 0, rl3 = corr(lpd(k3), q.y(k3)); end
         S{s} = table(sname(s), sIdx(s), ph(s), an(s), grp(s), name, pm, tauB, q.n, m, sum(q.fit), cn, f.theta', sqrt(diag(inv(f.H)))', m0', q.cm, f.scale, f.nu, f.w, f.rate, sum(lp), ...
             mean(lp(kk)), median(abs(q.t(kk) - pd(kk))), rl, mean(lp(k3)), median(abs(q.t(k3) - pd(k3))), rl3, numel(k3), ...
             'VariableNames', {'session', 'sessionIndex', 'phase', 'animal', 'group', 'model', 'priorMode', 'tau', 'nTrials', 'nRows', 'nFitRows', 'coefNames', 'coef', 'coefSD', 'coefPrior', 'coefCentre', 'scale', 'nu', 'wExp', 'rateExp', 'logLik', ...

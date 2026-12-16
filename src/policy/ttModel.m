@@ -48,6 +48,16 @@ function model = ttModel(varargin)
 %   'width' ('fixed' | 'history' | 'state') lets sigma vary; 'state' adds a post-reward state
 %   s_t = lambda_s s_{t-1} + r_{t-1} to the timed location (c_sz) and the early logit (c_spi).
 %   Nothing learns during the first 'warmup' trials.
+%     'nLags'            number of earlier trials in h_t, 1 or 2. Default 1.
+%     'beta'             step of the reward-rate baseline rho, a constant that is not fitted.
+%                        Default 0.02.
+%     'earlyShareAlpha'  true (default): the early channels share one learning rate, alpha_early.
+%                        false: one learning rate per early channel.
+%     'tieRates'         rule 'threshold'. true (default): alpha_down = alpha_up, one parameter.
+%                        false: alpha_down is a parameter of its own.
+%     'margin'           rules 'threshold', 'stepq', 'bayes'. true adds the free offset m (parameter
+%                        m_z, bounds [-1, 1.5]). Default false (m = 0).
+%     'warmup'           number of trials at the start of the session without learning. Default 10.
 %
 %   'covariates' adds a linear term of trial covariates to the timed location, u_z(t) = ... + c_t' b.
 %   Values: "none" (default), a set name of ttCovariateNames ("preCue7", "preCue") or a list of

@@ -4,7 +4,10 @@ function D = ttRestage(D, varargin)
 %   D = ttRestage(D)
 %   D = ttRestage(D, 'stageOptions', {...}, 'phaseOptions', {...})
 %
-%   Avoids reloading the session files when the classification rules change.
+%   The stage and the delay levels of every session of D.sessions are computed by ttClassifyStage
+%   from the delays of the cued trials in D.trials ('stageOptions' are passed to it), the stage
+%   column of D.trials is updated, and the phases are assigned by ttAssignPhases ('phaseOptions').
+%   No session file is read.
 p = inputParser; p.addParameter('stageOptions', {}, @iscell); p.addParameter('phaseOptions', {}, @iscell); p.parse(varargin{:}); o = p.Results;
 S = D.sessions; T = D.trials;
 for s = 1:height(S)

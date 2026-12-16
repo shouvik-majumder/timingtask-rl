@@ -49,6 +49,9 @@ function ok = run_tests()
 %      tables of sessions, trials, fits and parameters, a trial-table file as input of
 %      ttFitSessionAll, csv files, the same tables from a cell array of results, and an error
 %      that names the files when a session is saved twice.
+%  19. Score columns of the wide tables with scoring "split": every column <branch>_<label>_<score>
+%      of C.sessions (ttCollectFits), R.summary (ttFitAnimalAll) and R.sessions (ttFitDatasetAll)
+%      equals the value of R.fits, and R.params has no row named after a score.
 root = ttSetup(); ok = true;
 ok = check(ttGradCheck(false), 'ttGradCheck') && ok;
 ok = check(ttClassifyStage(0.1 * ones(200, 1), 200) == "cueAssociation", 'stage: cue association') && ok;
@@ -181,8 +184,21 @@ ok = check(isequal(Cf.sessions.session, "col_s" + (1:3)') && all(Cf.sessions.ani
     && abs(Cf.sessions.sreg_mix_coef_T1(2) - Rc{2}.params.value(Rc{2}.params.branch == "sreg" & Rc{2}.params.param == "coef_T1")) < 1e-12 && all(isfile(fullfile(oc, 'fits', ["sessions.csv", "trials.csv", "fits.csv", "params.csv"]))) ...
     && startsWith(msg, "ttCollectFits:duplicateSession") && contains(msg, "col_s1_fits.mat") && contains(msg, "more"), 'ttCollectFits: tables over sessions from a folder and from a cell array, csv files, duplicate session error') && ok;
 try, rmdir(oc, 's'); catch, end
+Cw = ttCollectFits(Ra.sessions); [m1, n1] = wideMismatch(Cw.sessions, Ra.fits); [m2, n2] = wideMismatch(Ra.summary, Ra.fits); [m3, n3] = wideMismatch(Rd.sessions, Rd.fits);
+scn = ["llPerTrial", "mae30", "r30", "rLog30", "lpd30", "maeAll", "rLogAll", "lpdAll", "ll", "mae", "rLog", "ll30"]; Fr = Ra.fits(Ra.fits.unit == "session" & ismember(Ra.fits.branch, ["reg", "sreg"]), :);
+ok = check(m1 == 0 && m2 == 0 && m3 == 0 && n1 > 100 && n2 == n1 && n3 > 100 && ~any(ismember(Ra.params.param(ismember(Ra.params.branch, ["reg", "sreg"])), scn)) && ~any(ismember(Rd.params.param(ismember(Rd.params.branch, ["reg", "sreg"])), scn)) && all(Ra.fits.scoring == "split") && all(Rd.fits.scoring == "split") ...
+    && max(abs(Fr.rLog30 - Fr.rLogAll)) > 1e-6, sprintf('wide score columns equal R.fits with scoring "split": %d, %d and %d values compared', n1, n2, n3)) && ok;
 if ok, fprintf('run_tests: all passed\n'); else, fprintf('run_tests: FAILURES\n'); end
 end
 function ok = check(cond, name)
 ok = logical(cond); if ok, fprintf('  pass  %s\n', name); else, fprintf('  FAIL  %s\n', name); end
+end
+
+function [nBad, nAll] = wideMismatch(W, F)
+% number of score columns of a wide table (one row per session) that differ from R.fits, and number compared
+sc = ["llPerTrial", "mae30", "r30", "rLog30", "lpd30", "maeAll", "rLogAll", "lpdAll"]; F = F(F.unit == "session", :); nBad = 0; nAll = 0;
+for i = 1:height(F)
+    L = F.branch(i) + "_" + F.label(i) + "_"; if F.branch(i) == "dist", L = "dist_"; end, w = W(W.session == F.session(i), :);
+    for s = sc, c = matlab.lang.makeValidName(L + s); nAll = nAll + 1; if height(w) ~= 1 || ~ismember(c, W.Properties.VariableNames) || ~isequaln(w.(c), F.(s)(i)), nBad = nBad + 1; end, end
+end
 end
