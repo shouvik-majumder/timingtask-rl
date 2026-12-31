@@ -26,7 +26,7 @@ The trial and session tables are written from a dataset of `ttBuildDataset`:
 writetable(D.trials, 'trials.csv'); writetable(D.sessions, 'sessions.csv');
 ```
 
-Training, prediction and the test are run from this folder:
+Training, prediction, and the test are run from this folder:
 
 ```
 python -m ttgru.train --trials trials.csv --sessions sessions.csv --out outDir
@@ -49,9 +49,9 @@ and runs training and prediction on the CPU in about one minute.
 | `--folds` | number of animal folds | 5 |
 | `--fold-file` | CSV with columns `animal` and `fold` (from 1) that replaces the random folds | none |
 | `--seeds` | seeds, one network per fold and seed | 0 1 2 3 4 |
-| `--session-labels` | session index, stage index and phase as inputs (requires `--sessions`) | off |
+| `--session-labels` | session index, stage index, and phase as inputs (requires `--sessions`) | off |
 | `--no-precue` | before-cue covariates left out of the inputs | off |
-| `--hidden` | units of the input layer, the GRU and the output layer | 128 |
+| `--hidden` | units of the input layer, the GRU, and the output layer | 128 |
 | `--max-epochs` | upper limit of training epochs per network | 100 |
 | `--batch-sessions` | sessions per gradient step | 32 |
 | `--device` | `cuda` or `cpu` | `cuda` when available |
@@ -117,7 +117,7 @@ from Bpod session files.
 Session table, one row per session, read with `--session-labels`: `animal`, `session`,
 `sessionIndex`, `phase`, `stageIndex`.
 
-Scored trials are the trials with `cued` true, outcome 0 or 1 and a positive lick time. All trials
+Scored trials are the trials with `cued` true, outcome 0 or 1, and a positive lick time. All trials
 of the table are steps of the input sequence of their session. The network inputs of trial $t$ are:
 
 - the previous trial of the session: presence of a lick, log lick time, and indicators of the
@@ -126,12 +126,12 @@ of the table are steps of the input sequence of their session. The network input
   plus the number of earlier trials
 - every before-cue covariate $c$ present in the table, as $\mathrm{sign}(c)\log(1+\lvert c \rvert)$
   clipped to $[-12, 12]$, with an indicator of a missing value
-- with `--session-labels`: the log session index, the log stage index and an indicator per phase
+- with `--session-labels`: the log session index, the log stage index, and an indicator per phase
 
 The required delay is not an input in any form. The column `delay` is not read, and no input is
 computed from the delay of any trial. The phase and the stage index of the optional session labels
 are assigned from the delay schedule of the sessions of the animal. Animal identity, line,
-genotype, group and sex are not inputs. The definition of every input is in the docstring of
+genotype, group, and sex are not inputs. The definition of every input is in the docstring of
 `ttgru/data.py`.
 
 ## Outputs

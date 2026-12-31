@@ -25,7 +25,7 @@ for training artificial agents is at
 |---|---|
 | [docs/usage.md](docs/usage.md) | installation, input data, calls, options, worked examples |
 | [docs/models.md](docs/models.md) | terms, model definitions with equations, parameters, fitting procedures, scores |
-| [docs/outputs.md](docs/outputs.md) | fields, files and table columns of the results |
+| [docs/outputs.md](docs/outputs.md) | fields, files, and table columns of the results |
 | [docs/neural-data.md](docs/neural-data.md) | use of the per-trial quantities with recordings or imaging |
 | [python/README.md](python/README.md) | the recurrent network |
 
@@ -49,9 +49,9 @@ The tests are run with `addpath tests`, then `run_tests` and `test_hier`.
 
 ### One session
 
-`ttFitSessionAll` reads one session and fits the lick-time distribution, the policy models and the
+`ttFitSessionAll` reads one session and fits the lick-time distribution, the policy models, and the
 static and dynamic regressions. The input is a Bpod session file (variable `SessionData`), a
-processed session file (variable `S`), or a trial table with the lick time (s), the reward and the
+processed session file (variable `S`), or a trial table with the lick time (s), the reward, and the
 required delay (s) of every trial.
 
 ```matlab
@@ -90,7 +90,7 @@ R.params(R.params.label == "threshold", {'param', 'value', 'sd'})
 | `mae30` | median absolute error of the predicted lick time on the last 30 % (s) |
 
 A per-trial column is named `<family>_<model>_<quantity>`, with the family prefix `dist`
-(lick-time distribution), `rl` (policy models), `sreg` (static regressions) or `reg` (dynamic
+(lick-time distribution), `rl` (policy models), `sreg` (static regressions), or `reg` (dynamic
 regressions). `rl_threshold_timedMedian` is the median of timed licks under the threshold-tracking
 policy model (s), and `reg_TR2_mix_bias` is the bias of the dynamic regression as a lick time (s).
 
@@ -109,8 +109,8 @@ C = ttCollectFits(fitDir, 'write', true);
 ```
 
 `C.sessions` has one row per session with one column per fitted parameter and score. `C.trials`,
-`C.fits` and `C.params` are the tables of the sessions stacked, keyed by `session` and `trialNum`.
-`'write', true` saves them as `sessions.csv`, `trials.csv`, `fits.csv` and `params.csv`. The
+`C.fits`, and `C.params` are the tables of the sessions stacked, keyed by `session` and `trialNum`.
+`'write', true` saves them as `sessions.csv`, `trials.csv`, `fits.csv`, and `params.csv`. The
 preset `"quick"` fits one model per family. The default preset `"all"` fits eleven models.
 
 ### Prediction errors on single trials
@@ -155,9 +155,10 @@ D = ttBuildDataset(root, "M01", 'pattern', fullfile('*', 'Session Data', '*.mat'
 R = ttFitAnimalAll(D, 'M01', 'models', "quick", 'outDir', fullfile(outDir, 'M01'));
 ```
 
-`ttFitDatasetAll` fits every animal of a dataset and stacks the results. Group labels of the animals are copied to the output tables and enter no fit.
-`ttGroupCompare` compares a per-session measure between two groups with the animal as the unit.
-The options are described in [docs/usage.md](docs/usage.md#a-dataset-of-several-animals).
+`ttFitDatasetAll` fits every animal of a dataset and stacks the results. Group labels of the animals
+are copied to the output tables and enter no fit. `ttGroupCompare` compares a per-session measure
+between two groups with the animal as the unit. The options are described in
+[docs/usage.md](docs/usage.md#a-dataset-of-several-animals).
 
 ```matlab
 G = table(["M01"; "M02"; "M03"; "M04"], ["wt"; "wt"; "mut"; "mut"], 'VariableNames', {'animal', 'group'});
@@ -166,7 +167,7 @@ R = ttFitDatasetAll(D, fullfile(outDir, 'dataset'), 'models', "quick");
 ```
 
 `ttFitCohort` fits all sessions of a cohort in one regression in which
-the coefficients of a session depend on its training phase, on its animal and on the session, and
+the coefficients of a session depend on its training phase, on its animal, and on the session, and
 it tests differences between groups of animals. The steps are described in
 [docs/usage.md](docs/usage.md#hierarchical-regression-over-a-cohort).
 
@@ -194,7 +195,7 @@ the folder `output`.
 
 | output | rows | content |
 |---|---|---|
-| `R.trials`, `<session>_trials.csv` | trials | behaviour, before-cue covariates and the per-trial quantities of every model |
+| `R.trials`, `<session>_trials.csv` | trials | behaviour, before-cue covariates, and the per-trial quantities of every model |
 | `R.fits` | models | number of parameters, log-likelihood, Bayesian information criterion (BIC), scores |
 | `R.params` | fitted quantities | value and SD |
 | `R.density` | lick times on a grid | fitted density of every model (1/s) |

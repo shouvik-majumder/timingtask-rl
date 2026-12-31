@@ -2,14 +2,14 @@
 
 The wrappers return result structures and write files. Every table column is listed with its
 unit. For a per-trial column of a model the tables also state which information about the trial
-the value uses: the earlier trials, the cue, the lick or the outcome. The models are defined in
+the value uses: the earlier trials, the cue, the lick, or the outcome. The models are defined in
 [models.md](models.md) and the calls in [usage.md](usage.md).
 
 | function | result | content |
 |---|---|---|
 | `ttFitSessionAll` | `R` | fits of one session |
 | `ttCollectFits` | `C` | the tables of several session results stacked |
-| `ttFitAnimalAll` | `R` | one session result per session of the animal, a per-session summary and the stacked tables |
+| `ttFitAnimalAll` | `R` | one session result per session of the animal, a per-session summary, and the stacked tables |
 | `ttFitDatasetAll` | `R` | the stacked tables of all animals of a dataset |
 | `ttFitCohort` | `H` | hierarchical regressions of a dataset, with result tables and an optional group test |
 
@@ -19,7 +19,7 @@ the value uses: the earlier trials, the cue, the lick or the outcome. The models
 |---|---|
 | lick time | time from the cue to the first lick of the trial (s) |
 | required delay | time after the cue before which a lick earns no reward (s) |
-| cued trial | trial with a cue, a first lick after the cue and a defined required delay |
+| cued trial | trial with a cue, a first lick after the cue, and a defined required delay |
 | fitted trials | the cued trials of a session after the trials removed by `'dropFirst'`. The models are fitted to these trials |
 | delay block | the trials of a session that share one required delay |
 | training phase | label of a session that states its place in the training sequence of the animal |
@@ -88,7 +88,7 @@ structure per session in `R.sessions`.
 
 In the column names, `<label>` is the label of a model. The labels of the preset `"all"` are
 `static`, `policyGradient`, `threshold`, `thresholdPreCue` (policy models, prefix `rl_`), `t`, `mix`,
-`t_cov`, `mix_cov` (static regressions, prefix `sreg_`) and `TR2_mix`, `TR2_mix_cov`, `TR2_log_t`
+`t_cov`, `mix_cov` (static regressions, prefix `sreg_`), and `TR2_mix`, `TR2_mix_cov`, `TR2_log_t`
 (dynamic regressions, prefix `reg_`).
 
 ### Per-trial table
@@ -123,7 +123,7 @@ The parameters themselves are fitted to the whole session.
 | `outcome` | 0 early lick, 1 reward, 2 no response, 3 no-cue trial. A Bpod file can also give 4 (`RewardStim`), 5 (`NoReward`), 6 (`LateLick`), and `NaN` for excluded trials (non-task trials, calibration trials, the five trials after a manual water delivery) | |
 | `rewarded` | `outcome` equal to 1 | |
 | `delay` | required delay of the trial | s |
-| `cued` | outcome 0 or 1, a first lick after the cue and a defined delay | |
+| `cued` | outcome 0 or 1, a first lick after the cue, and a defined delay | |
 | `noCue` | `outcome` equal to 3 | |
 | `dropped` | among the first `dropFirst` trials of the session, counted over all trials in `trialNum` order | |
 | `fitted` | `cued` and not `dropped`. Every model is fitted to these trials | |
@@ -212,7 +212,7 @@ one per delay block. Every other model has one row with the unit `"session"`.
 | column | meaning | unit |
 |---|---|---|
 | `session` | session name | |
-| `branch` | `"dist"`, `"rl"`, `"sreg"` or `"reg"` | |
+| `branch` | `"dist"`, `"rl"`, `"sreg"`, or `"reg"` | |
 | `model` | family name, `shortName` of the policy model, or name of the regression | |
 | `label` | label used in the column names | |
 | `unit` | `"session"` or the delay block (`"delay 1.00 s"`) | |
@@ -230,7 +230,7 @@ one per delay block. Every other model has one row with the unit `"session"`.
 | `mae30_sh`, `r30_sh`, `rLog30_sh`, `lpd30_sh` | scores of the shuffled copies on the last 30 %, mean over the copies (`NaN` without copies) | as the scores of the session |
 | `maeAll_sh`, `rLogAll_sh`, `lpdAll_sh` | scores of the whole-session fits of the shuffled copies on all fitted trials, mean over the copies (scoring mode `"shuffle"`, `NaN` otherwise) | as the scores of the session |
 | `heldOut` | true when the scores on the last 30 % come from the fit on the first 70 % | |
-| `scoring` | scoring mode of the fit: `"split"`, `"shuffle"`, `"both"` or `"none"` | |
+| `scoring` | scoring mode of the fit: `"split"`, `"shuffle"`, `"both"`, or `"none"` | |
 | `nShuffle` | number of shuffled copies behind the columns with the suffix `_sh` | |
 
 The scores are defined in [models.md](models.md#scores). Rows of delay blocks have `NaN` scores.
@@ -258,7 +258,7 @@ The scores are defined in [models.md](models.md#scores). Rows of delay blocks ha
 ### Parameter table
 
 `R.params` has one row per fitted quantity, with the columns `session`, `branch`, `model`, `unit`,
-`param`, `value`, `sd` and `label`. `sd` is `NaN` for a quantity without an SD.
+`param`, `value`, `sd`, and `label`. `sd` is `NaN` for a quantity without an SD.
 
 | branch | rows (`param`) | `sd` |
 |---|---|---|
@@ -288,7 +288,7 @@ predictive density of the model at `x` (1/s).
 | `R.dist.curves` | one table per fit: the fitted density and its timed and early components on a grid of lick times |
 | `R.rl(k).theta`, `sd` | parameters and posterior SD in the order of `names` |
 | `R.rl(k).prior` | description of the prior: the default of `ttPrior`, or the empirical-Bayes prior of the animal |
-| `R.sreg(k).S` | session row of `ttStaticRegFit`: `priorMode`, `tau`, `nRows`, `nFitRows`, `coefNames`, `coef`, `coefSD`, `coefPrior`, `coefCentre`, `scale`, `nu`, `wExp`, `rateExp`, `logLik` and scores |
+| `R.sreg(k).S` | session row of `ttStaticRegFit`: `priorMode`, `tau`, `nRows`, `nFitRows`, `coefNames`, `coef`, `coefSD`, `coefPrior`, `coefCentre`, `scale`, `nu`, `wExp`, `rateExp`, `logLik`, and scores |
 | `R.sreg(k).info` | prior of the group: `group`, `sessions`, `tau`, `evidence` (one value per candidate `tau`), `pool` (pooled fit) |
 | `R.reg(k).S` | session row of `ttRegFitSessions`: `settingsMode`, scores, the settings, `coefNames`, `coef`, `coefSD`, `coefCentre`, `coefScale`, `biasSmoothMean`, `settingsJson` |
 | `R.reg(k).settings` | the fitted settings: `model`, `mode`, `group`, `fitSessions`, `applySessions`, `nFitRows`, `p0`, `v`, `s2`, `nu`, `eta`, `rate`, `nW`, `nR`, `gap`, `objective`, `info` (regressor means and SDs, starting coefficients) |
@@ -301,8 +301,8 @@ predictive density of the model at `x` (1/s).
 `covariatesAvailable`, `skipped` (models left out because no covariate column is available),
 `scoring`, `shuffle`, `nShuffle` (number of shuffled copies fitted, 0 in the modes without copies),
 `shuffleSeed`, `nFitSplit` (number of fitting trials of the fit on the first 70 %), `runtime_s`,
-`created` and `matlab`. A session result of `ttFitAnimalAll` also has `sessionIndex`, `stage`,
-`phase` and `ebIter`, and has no `runtime_s`.
+`created`, and `matlab`. A session result of `ttFitAnimalAll` also has `sessionIndex`, `stage`,
+`phase`, and `ebIter`, and has no `runtime_s`.
 
 ## Collected results
 
@@ -353,7 +353,7 @@ The score columns of `C.sessions` hold the scores of `R.fits` of the session.
 | `dist_weightEarly` | weight of the early component of the session fit | |
 | `dist_llPerTrial`, `rl_<label>_llPerTrial`, `reg_<label>_llPerTrial` | log-likelihood per trial of the whole-session fit | log(1/s) |
 | `reg_<label>_ll30` | score `ll30` of `ttRegFitSessions` for the whole-session fit: mean log predictive density on the last 30 % of the trials | log(1/s) |
-| `reg_<label>_settingsMode` | scheme of the settings of the dynamic regression: `"self"`, `"crossfold"` or `"pooled"` | |
+| `reg_<label>_settingsMode` | scheme of the settings of the dynamic regression: `"self"`, `"crossfold"`, or `"pooled"` | |
 | `<branch>_<label>_<param>` | one column per row of `R.params` with the unit `"session"`: the value of the quantity (`dist_<param>` for the distribution). The SDs are in `R.params` | as in `R.params` |
 | `<branch>_<label>_<score>` | one column per score of `R.fits`: `llPerTrial`, `mae30`, `r30`, `rLog30`, `lpd30`, `maeAll`, `rLogAll`, `lpdAll`, and with shuffled copies the columns with the suffix `_sh` (`dist_<score>` for the distribution) | as in `R.fits` |
 
@@ -362,7 +362,7 @@ The score columns of `C.sessions` hold the scores of `R.fits` of the session.
 | field | content |
 |---|---|
 | `R.sessions` | the per-session tables of all animals stacked. A column that is absent for an animal is `NaN` |
-| `R.trials` | the per-trial tables of all animals stacked, with `group`, `sessionIndex` and `phase` after `animal` |
+| `R.trials` | the per-trial tables of all animals stacked, with `group`, `sessionIndex`, and `phase` after `animal` |
 | `R.fits`, `R.params` | the per-fit and parameter tables stacked, with `animal` and `group` before `session` |
 | `R.failed` | table with `animal` and `message` for every animal whose fit raised an error |
 | `R.settings` | `animals`, `options`, `resume`, `runtime_s`, `created`, `matlab` |
@@ -409,7 +409,7 @@ session. `ttHierCoefTable` returns the same table from a fit structure.
 
 | column | meaning | unit |
 |---|---|---|
-| columns of `D.sessions` | `animal`, `session`, `sessionIndex`, `phase`, `group` and the other session columns of the dataset | |
+| columns of `D.sessions` | `animal`, `session`, `sessionIndex`, `phase`, `group`, and the other session columns of the dataset | |
 | `nRows`, `nFitRows` | design rows of the session, and design rows that entered the fit | |
 | `unit` | unit of the upper random-effect level, the animal by default | |
 | `intercept`, `intercept_sd` | posterior mean and SD of the intercept of the session | log s |
@@ -445,12 +445,12 @@ The static fit predicts a row from the posterior of the session coefficients giv
 of the session. The fit with a random-walk intercept predicts each row before the update of the
 filter with that row.
 
-### Fixed effects, variances and summary
+### Fixed effects, variances, and summary
 
 | table | columns | unit |
 |---|---|---|
 | `H.fixed` | `coef` (coefficient), `term` (column of $f_s$), `estimate`, `se`, `lo95`, `hi95` (estimate ± 1.96 se, static fit), `estimateDyn` | log s (intercept) or log s per SD of the regressor (slopes), per unit of the term |
-| `H.variance` | `model` (`"static"`, `"dynamic"`), `parameter` (coefficient, `logSigma`, `logitPi`, `logLambda`, `logScale` or intercept step), `level` (`"upper"`, `"session"`, `"trial"`), `phase` (`"all"` or a phase), `sd` | log s, log s per SD, or log units of the scale parameter |
+| `H.variance` | `model` (`"static"`, `"dynamic"`), `parameter` (coefficient, `logSigma`, `logitPi`, `logLambda`, `logScale`, or intercept step), `level` (`"upper"`, `"session"`, `"trial"`), `phase` (`"all"` or a phase), `sd` | log s, log s per SD, or log units of the scale parameter |
 | `H.scale` | `model`, `phase`, `logSigma`, `logitPi`, `logLambda` (or `logScale`, `nu`), `stepSD` (dynamic) | log units, `stepSD` in log s per trial |
 | `H.summary` | `model`, `nSessions`, `nRows`, `nFitRows`, `llFit`, `llHeldOut` (mean log predictive density of the lick time), `nIter`, `seconds` | `llFit` and `llHeldOut` in log(1/s) |
 
@@ -458,7 +458,7 @@ filter with that row.
 
 | table | columns |
 |---|---|
-| `H.group.effects` | one row per pair, phase and coefficient: `groupA`, `groupB`, `stratum`, `phase`, `coef`, `estimate` (first group minus second group), `se`, `lo95`, `hi95`, `z`, `pWald`, `nAnimalsA`, `nAnimalsB`, `nSessionsA`, `nSessionsB`, `sdPerm` (SD of the estimate over the permutation draws), `pPerm`, `nPerm` (draws kept) |
+| `H.group.effects` | one row per pair, phase, and coefficient: `groupA`, `groupB`, `stratum`, `phase`, `coef`, `estimate` (first group minus second group), `se`, `lo95`, `hi95`, `z`, `pWald`, `nAnimalsA`, `nAnimalsB`, `nSessionsA`, `nSessionsB`, `sdPerm` (SD of the estimate over the permutation draws), `pPerm`, `nPerm` (draws kept) |
 | `H.group.tests` | joint tests: `groupA`, `groupB`, `coef` (`"all"` or a coefficient), `phase` (`"all"` or a phase), `chi2`, `df`, `pWald`, `pPerm`, `nPerm` |
 
 `H.group.fit` is the fit structure of the model with the group terms, and `H.group.pairs`,
@@ -492,7 +492,7 @@ animal result. With `'outDir'` the figures are saved as PNG files and closed.
 The figure titles state the scoring mode. The scored trials are those of the fit on the first 70 %
 for `"split"` and `"both"`, the last 30 % of the fitted trials under the whole-session fit for
 `"none"`, and all fitted trials under the whole-session fit for `"shuffle"`. The option
-`'branches'` of `ttPlotSessionFit` also accepts `dist`, `rl`, `reg` and `summary`, which give one
+`'branches'` of `ttPlotSessionFit` also accepts `dist`, `rl`, `reg`, and `summary`, which give one
 figure per model family and a summary figure.
 
 | figure of `ttPlotAnimalFit` | content |

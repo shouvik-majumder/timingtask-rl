@@ -29,14 +29,14 @@ wrappers) and `test_hier` (hierarchical regressions).
 
 ## Input data
 
-A session is read from a Bpod session file, from a processed session file, from a trial table or
+A session is read from a Bpod session file, from a processed session file, from a trial table, or
 from a session structure. `ttFitSessionAll` accepts each of them as its first argument.
 
 | input | form | before-cue covariates |
 |---|---|---|
 | Bpod session file | `.mat` file with the variable `SessionData`, named `<animal>_<protocol>_<yyyymmdd>_<HHMMSS>.mat` | all ten, computed from the recorded states and lick events |
 | processed session file | `.mat` file with the variable `S`, named `<animal>_<yymmdd>_<HHMMSS>.mat` | `preCue_stopLickPeriod` and `preCue_nLicks`, when the fields `S.Trial.StopLickPeriod` and `S.Trial.numLickbefore0` are present |
-| trial table | MATLAB table, or a `.csv` or `.mat` file that holds one, with the columns `lickTime` (s) and `rewarded` (true or false) or `outcome`, and optionally `delay` (s), `trialNum`, `session` and `animal` | the `preCue_<name>` columns of the table |
+| trial table | MATLAB table, or a `.csv` or `.mat` file that holds one, with the columns `lickTime` (s) and `rewarded` (true or false) or `outcome`, and optionally `delay` (s), `trialNum`, `session`, and `animal` | the `preCue_<name>` columns of the table |
 | session structure | structure with the fields `tau` (lick time, s) and `R` (reward, 0 or 1), and optionally `delay`, `trialNum`, `session`, `cov`, `covNames` | the columns of `cov` |
 
 A **before-cue covariate** is a measurement of a trial that is complete when the cue starts, such
@@ -65,19 +65,19 @@ T = ttLoadSession(file);
 | `outcome` | 0 early lick (first lick before the required delay), 1 reward, 2 no response, 3 no-cue trial | |
 | `rewarded` | `outcome` equal to 1 | |
 | `delay` | required delay: the time after the cue before which a lick earns no reward | s |
-| `cued` | cued trial: outcome 0 or 1, a first lick after the cue and a defined required delay | |
+| `cued` | cued trial: outcome 0 or 1, a first lick after the cue, and a defined required delay | |
 | `noCue` | `outcome` equal to 3 | |
-| `preCue_<name>` | the ten before-cue covariates | s, count or 1/s |
+| `preCue_<name>` | the ten before-cue covariates | s, count, or 1/s |
 
 In a Bpod file the cue is the start of the state `SamplePeriod`, the first lick is the first
 `Port1In` event after it, the outcome comes from the states `Reward`, `NoResponse`, `EarlyLick`,
-`EarlyLickSample` and `NoSoundTrial`, and the required delay is `TrialSettings.currentDelay`
+`EarlyLickSample`, and `NoSoundTrial`, and the required delay is `TrialSettings.currentDelay`
 (`GUI.DelayPeriod` when the field is absent). From a processed file the fields
-`S.Trial.firstLickTime`, `S.Trial.ResponseTypeVector` and `S.TrialSetting.DelayPeriod` are read.
+`S.Trial.firstLickTime`, `S.Trial.ResponseTypeVector`, and `S.TrialSetting.DelayPeriod` are read.
 
-The models are fitted to the **fitted trials** of the session: the cued trials that remain after
-the option `'dropFirst'` has removed trials from the start of the session. No model of the default lists takes
-the required delay of a trial as an input.
+The models are fitted to the **fitted trials** of the session: the cued trials that remain after the
+option `'dropFirst'` has removed trials from the start of the session. No model of the default lists
+takes the required delay of a trial as an input.
 
 ## One session
 
@@ -100,8 +100,8 @@ R = ttFitSessionAll(file, 'outDir', outDir, 'plot', true);
 | `R.fits` | one row per model: log-likelihood and scores |
 | `R.params` | one row per fitted quantity: value and SD (standard deviation) |
 | `R.density` | the fitted density of the lick time of every model on a grid of lick times |
-| `R.dist`, `R.rl`, `R.sreg`, `R.reg` | details of the lick-time distribution, the policy models, the static regressions and the dynamic regressions |
-| `R.settings` | options of the call, trial counts and run time |
+| `R.dist`, `R.rl`, `R.sreg`, `R.reg` | details of the lick-time distribution, the policy models, the static regressions, and the dynamic regressions |
+| `R.settings` | options of the call, trial counts, and run time |
 
 With `'outDir'` the call writes `<session>_fits.mat` (variable `R`) and `<session>_trials.csv`
 (`R.trials`), and with `'plot', true` the figures `<session>_<figure>.png`.
@@ -133,7 +133,7 @@ outputs, for example `rl_threshold_timedMedian` and `reg_TR2_mix_bias`.
 | `TR2_mix`, `TR2_log_t` | dynamic regression: the same regressors with a bias that drifts within the session, with a timed and an early component (`TR2_mix`) or Student-t noise (`TR2_log_t`) |
 | `TR2_mix_cov` | `TR2_mix` with the before-cue covariates |
 
-The options `'policyModels'`, `'staticModels'` and `'regModels'` replace the lists of the preset.
+The options `'policyModels'`, `'staticModels'`, and `'regModels'` replace the lists of the preset.
 
 ```matlab
 Rquick = ttFitSessionAll(file, 'models', "quick");                    % one model per family
@@ -200,7 +200,7 @@ of the trial order also removes slow drift of the lick time within the session, 
 of a shuffled copy can exceed that of the session for a model without a drifting term. The
 within-session correlation is the score to compare with the shuffle control. The option `'shuffle'`
 selects the relation that the copies remove: `"all"` (trial order and before-cue covariates,
-default), `"order"` or `"covariates"`.
+default), `"order"`, or `"covariates"`.
 
 ### Run time
 
@@ -233,7 +233,7 @@ structure.
 
 ### Results
 
-`R.fits`, `R.trials` and `R.params` are MATLAB tables, read by row selection and column name.
+`R.fits`, `R.trials`, and `R.params` are MATLAB tables, read by row selection and column name.
 
 ```matlab
 R.fits(:, {'branch', 'label', 'nParam', 'llPerTrial', 'lpd30', 'rLog30', 'mae30'})   % one row per model
@@ -243,9 +243,9 @@ p = R.params(R.params.label == "threshold" & R.params.param == "alpha_up", {'par
 ```
 
 A per-trial column is named `<prefix>_<label>_<quantity>`, with the prefix `dist` (lick-time
-distribution), `rl` (policy models), `sreg` (static regressions) or `reg` (dynamic regressions).
+distribution), `rl` (policy models), `sreg` (static regressions), or `reg` (dynamic regressions).
 Trials that are not fitted have `NaN` in the model columns. In `R.fits`, `llPerTrial` is the
-log-likelihood per trial of the fit to all fitted trials, and `lpd30`, `rLog30` and `mae30` are the
+log-likelihood per trial of the fit to all fitted trials, and `lpd30`, `rLog30`, and `mae30` are the
 scores of the preceding section. `R.params` lists every parameter with
 its value and its SD. The SD of a policy parameter is a posterior SD: an interval of ± 1.96 SD
 around the value is an approximate 95 % interval.
@@ -282,7 +282,7 @@ C = ttCollectFits(fitDir, 'write', true);
 | `C.params` | `R.params` of all sessions, with value and SD |
 | `C.files`, `C.skipped` | files read, and files without a session result |
 
-`'write', true` saves the four tables as `sessions.csv`, `trials.csv`, `fits.csv` and `params.csv`
+`'write', true` saves the four tables as `sessions.csv`, `trials.csv`, `fits.csv`, and `params.csv`
 in the folder. A column that is absent from a session, such as a model that was not fitted, is
 `NaN` there. `ttCollectFits` also accepts a cell array of result structures.
 
@@ -298,7 +298,7 @@ S = readtable(fullfile(fitDir, 'sessions.csv'), 'TextType', 'string');      % th
 The per-trial table joins with another per-trial table of the same sessions on `session` and
 `trialNum`, or on `session` and `bpodTrial` when the other table counts trials by the Bpod trial
 number. `N` stands for a table of a per-trial neural measure with the columns `session`,
-`bpodTrial` and `dff`.
+`bpodTrial`, and `dff`.
 
 ```matlab
 N = table(C.trials.session, C.trials.bpodTrial, randn(height(C.trials), 1), 'VariableNames', {'session', 'bpodTrial', 'dff'});   % stand-in values
@@ -351,7 +351,7 @@ error in that session. The third line takes the per-trial errors and expected re
 The error and most recorded signals both follow the reward itself. The relation of a signal to the
 error is therefore computed within rewarded and within unrewarded trials, with the lick time and
 the trial number held constant. `N` stands for a per-trial table of the signal with the columns
-`session`, `bpodTrial` and `signal`.
+`session`, `bpodTrial`, and `signal`.
 
 ```matlab
 N = table(E.session, E.bpodTrial, randn(height(E), 1), 'VariableNames', {'session', 'bpodTrial', 'signal'});   % stand-in values
@@ -426,9 +426,9 @@ disp(C.params(C.params.label == "mix" & C.params.param == "coef_T1", {'session',
 
 ### Per-trial model quantities next to a neural measurement
 
-The block joins the per-trial table of
-the recorded example session with a stand-in table of one neural value per trial and prints the Spearman
-correlation of that value with the bias before the trial.
+The block joins the per-trial table of the recorded example session with a stand-in table of one
+neural value per trial and prints the Spearman correlation of that value with the bias before the
+trial.
 
 ```matlab
 t = R.trials;
@@ -499,9 +499,9 @@ A **prior** states which parameter values are plausible before the data of a ses
 draws the estimates of a session with few trials towards the values of the other sessions.
 
 `R.sessions` holds one session result per session, with the fields of the result of
-`ttFitSessionAll`. `R.summary` has one row per session, and `R.trials`, `R.fits` and `R.params`
+`ttFitSessionAll`. `R.summary` has one row per session, and `R.trials`, `R.fits`, and `R.params`
 are the tables of the sessions stacked. The option `'ebIter'` (default 8) limits the iterations of
-the empirical-Bayes procedure. `ttPlotAnimalFit(R)` draws the parameters, coefficients and scores
+the empirical-Bayes procedure. `ttPlotAnimalFit(R)` draws the parameters, coefficients, and scores
 against the session number.
 
 The call of the block takes about 8 min for 6 sessions of 250 trials on one processor core. The
@@ -591,7 +591,7 @@ group labels of the animals. A level needs at least two animals per group.
 
 `ttFitCohort` fits all sessions of a cohort in one hierarchical
 regression. The coefficients of a session are the sum of fixed effects of session labels such as
-the training phase, a random effect of the animal and a random effect of the session. A fixed
+the training phase, a random effect of the animal, and a random effect of the session. A fixed
 effect is shared by all sessions. A random effect is the deviation of one animal or one session,
 treated as a draw from a normal distribution with an estimated SD.
 
@@ -640,7 +640,7 @@ On cohorts simulated without a group effect, the joint permutation test of a pai
 `ttHierFit` raises an error that names the terms when the fixed effects are linearly dependent
 over the sessions, for example when every animal has the same sequence of sessions with one
 session per training phase. The option `'fixedEffects'` selects fewer terms: `"phase+session"`
-(default), `"phase"`, `"constant+session"` or `"constant"`. `ttFitCohort` passes it in
+(default), `"phase"`, `"constant+session"`, or `"constant"`. `ttFitCohort` passes it in
 `'fitOptions'`.
 
 A dataset with one animal is fitted without the animal random effect. The option `'fitRows'` of
@@ -663,5 +663,5 @@ python -m ttgru.train --trials trials.csv --sessions sessions.csv --out gru
 ```
 
 The prediction table `gru/predictions.csv` joins with the per-trial tables on `session` and
-`trialNum`. Requirements, options, inputs and outputs are in
+`trialNum`. Requirements, options, inputs, and outputs are in
 [python/README.md](../python/README.md).

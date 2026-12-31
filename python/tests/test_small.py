@@ -7,7 +7,7 @@ covariate, with a fraction of early licks from an exponential distribution. The 
 ttgru.train and ttgru.predict from their command-line entries and check the files written, the
 prediction table, the held-out log density against a single log-normal distribution, the agreement
 of ttgru.predict with the predictions of ttgru.train, and that the prediction of a trial is
-unchanged by later trials, by its own lick time and by the delay column.
+unchanged by later trials, by its own lick time, and by the delay column.
 """
 import os
 import sys

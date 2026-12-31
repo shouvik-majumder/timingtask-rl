@@ -22,7 +22,7 @@ The calls are in [usage.md](usage.md) and the output columns in [outputs.md](out
 | cue | the sound that starts the timed part of a trial. Lick times are measured from its onset |
 | required delay | the time after the cue before which a lick earns no reward, set by the experimenter for each trial (s) |
 | first lick time, lick time | the time from the cue to the first lick of the trial (s). The models describe this one number per trial |
-| cued trial | a trial with a cue, a first lick after the cue and a defined required delay. The models are fitted to cued trials |
+| cued trial | a trial with a cue, a first lick after the cue, and a defined required delay. The models are fitted to cued trials |
 | early lick | a first lick before the required delay. The trial is not rewarded |
 | rewarded trial | a trial whose first lick comes at or after the required delay |
 | outcome | the result of a trial: early lick, reward, no response, or no-cue trial |
@@ -82,7 +82,7 @@ code it as $\tilde r_t$ (1 or $-1$).
 
 The **fitted trials** of a session are its cued trials that remain after the option `'dropFirst'`
 has removed trials from the start of the session. Every model works on the fitted trials in order,
-so the previous trial of a model is the previous fitted trial. Trials without a lick, no-cue trials
+so the previous trial of a model is the previous fitted trial. Trials without a lick, no-cue trials,
 and removed trials enter neither the trial history nor the learning updates.
 
 ### Model inputs
@@ -128,8 +128,8 @@ are absent from the counts. The required delay of a trial enters none of the cov
 | `"none"` | no column |
 
 The policy models and the static and dynamic regressions apply the transform of the first table
-(`ttCovariateMatrix`). A duration at or below 0 is undefined. The transformed column is centred on its
-mean over the trials of the session that enter the fit, and undefined values are set to 0, the
+(`ttCovariateMatrix`). A duration at or below 0 is undefined. The transformed column is centred on
+its mean over the trials of the session that enter the fit, and undefined values are set to 0, the
 session mean. A coefficient on a transformed column is in log s per log unit of the covariate. A
 coefficient of 0.1 on a duration multiplies the predicted lick time by $2^{0.1} = 1.07$ when the
 duration doubles.
@@ -157,9 +157,9 @@ error use the predicted median alone. The within-session correlation is `NaN` wi
 scored trials and for a model whose predicted median is the same on every trial, such as the
 lick-time distribution and the static policy.
 
-The wrappers `ttFitSessionAll`, `ttFitAnimalAll` and `ttFitDatasetAll` compute the scores in one of
+The wrappers `ttFitSessionAll`, `ttFitAnimalAll`, and `ttFitDatasetAll` compute the scores in one of
 four modes (option `'scoring'`). The **whole-session fit** is the fit of a model to all fitted
-trials of the session. The per-trial columns, the parameters and the log-likelihood columns of the
+trials of the session. The per-trial columns, the parameters, and the log-likelihood columns of the
 outputs come from the whole-session fit in every mode.
 
 **Split** (`"split"`, default). Every model is fitted a second time on the first 70 % of the
@@ -189,12 +189,12 @@ shared quantity that uses the scored trials of the sessions of the animal.
 (`'nShuffle'` copies, default 1), by the procedure applied to the session. The scores of the
 whole-session fit on all fitted trials are reported for the session (`maeAll`, `rLogAll`, `lpdAll`)
 and for the copies (the same names with the suffix `_sh`, mean over the copies). A shuffled copy
-keeps the distributions of lick time, outcome and before-cue covariates over the fitted trials and
+keeps the distributions of lick time, outcome, and before-cue covariates over the fitted trials and
 removes a relation between them (option `'shuffle'`).
 
 | `'shuffle'` | permutation | relation removed |
 |---|---|---|
-| `"all"` (default) | the trials are permuted, with lick time, outcome and required delay of a trial kept together, and the covariate rows are permuted by a second, independent permutation | of a lick time to the trial history and to the before-cue covariates of its own trial |
+| `"all"` (default) | the trials are permuted, with lick time, outcome, and required delay of a trial kept together, and the covariate rows are permuted by a second, independent permutation | of a lick time to the trial history and to the before-cue covariates of its own trial |
 | `"order"` | the trials are permuted together with their covariates | of a lick time to the trial history |
 | `"covariates"` | the covariate rows alone are permuted | of a lick time to the before-cue covariates of its own trial |
 
@@ -223,7 +223,7 @@ last 30 % of its own fitted trials.
 | `mae30`, `r30`, `rLog30`, `lpd30` | `"none"`, `"shuffle"` | last 30 % of the fitted trials | no (`heldOut` false) |
 
 In a whole-session fit the dynamic regressions predict every trial from the earlier trials, with
-settings fitted on the whole session. The lick-time distribution, the policy models and the static
+settings fitted on the whole session. The lick-time distribution, the policy models, and the static
 regressions score trials whose lick times entered their parameters.
 
 Scores of the other functions:
@@ -348,27 +348,28 @@ component can depend on the lick time and outcome of the previous trial (history
 before-cue covariates of the trial, and on a learning rule that moves it after every outcome. The
 policy models are reinforcement-learning (RL) models, and they differ in the learning rule.
 
-- Static policy. The policy is the same on every trial of the session.
-- History policy. The median of the timed component follows the previous lick time and the
+- The static policy is the same on every trial of the session.
+- In the history policy, the median of the timed component follows the previous lick time and the
   previous reward through constant weights.
-- Policy-gradient actor. After every trial the median of the timed component moves in the
+- In the policy-gradient actor, the median of the timed component moves after every trial in the
   direction that makes the lick of that trial more probable, scaled by the reward prediction error
   (reward minus the running reward rate). A reward above the expected rate pulls the median towards
   the lick that earned it. A trial without reward pushes the median away from the lick.
-- Actor with a critic. The policy-gradient actor with a learned value in place of the running
+- The actor with a critic is the policy-gradient actor with a learned value in place of the running
   reward rate. A critic updates the value after every trial with its own learning rate, and the
   reward prediction error is the reward minus the expected reward given by the critic.
-- Step-shaped action value. The animal holds an action value $Q(\tau)$, the reward expected for a
-  lick at time $\tau$, which rises from 0 to 1 around its estimate of the required delay. The
-  reward prediction error is the reward minus $Q$ at the lick time of the trial, and it moves the
-  estimate after every trial. A lick well before the estimate that earns no reward gives an error
-  near 0, and a lick near the estimate gives a large error of either sign.
-- Unsigned-error actor. The median moves in the same direction, scaled by the size of the reward
-  prediction error, so every surprising outcome pulls the median towards the lick.
-- Threshold-tracking actor. The animal keeps an estimate of the required delay, and the median of
-  the timed component follows it. The estimate moves only when an outcome contradicts it. A reward
-  for a lick earlier than the estimate lowers the estimate towards that lick. An early lick later
-  than the estimate raises the estimate towards that lick. All other outcomes leave it unchanged.
+- In the step-shaped action value model, the animal holds an action value $Q(\tau)$, the reward
+  expected for a lick at time $\tau$, which rises from 0 to 1 around its estimate of the required
+  delay. The reward prediction error is the reward minus $Q$ at the lick time of the trial, and it
+  moves the estimate after every trial. A lick well before the estimate that earns no reward gives
+  an error near 0, and a lick near the estimate gives a large error of either sign.
+- In the unsigned-error actor, the median moves in the same direction, scaled by the size of the
+  reward prediction error, so every surprising outcome pulls the median towards the lick.
+- In the threshold-tracking actor, the animal keeps an estimate of the required delay, and the
+  median of the timed component follows it. The estimate moves only when an outcome contradicts it.
+  A reward for a lick earlier than the estimate lowers the estimate towards that lick. An early lick
+  later than the estimate raises the estimate towards that lick. All other outcomes leave it
+  unchanged.
 
 The fitted parameters describe the behaviour of the session. The starting intercept is the log of
 the lick time that the animal aims for at the start of the session. The history weights state how
@@ -388,7 +389,7 @@ time, and the reward prediction error and the move of the median after the trial
 ### Prediction errors on single trials
 
 Three policy models compute a signed reward prediction error on every trial: the policy-gradient
-actor, the actor with a critic and the step-shaped action value. The threshold-tracking actor
+actor, the actor with a critic, and the step-shaped action value. The threshold-tracking actor
 changes its estimate on the trials whose outcome contradicts it and has no error on the other
 trials. For each model the wrappers return two per-trial columns.
 
@@ -583,11 +584,11 @@ lists of argument lists.
 
 | set | models |
 |---|---|
-| `'core'` | family `lnexp` with a fixed early component: static policy, history policy, policy-gradient actor, unsigned-error actor and threshold-tracking actor, the three actors with history terms |
-| `'families'` | the core set for each of the families `ln`, `lnexp` and `lnmix2` |
+| `'core'` | family `lnexp` with a fixed early component: static policy, history policy, policy-gradient actor, unsigned-error actor, and threshold-tracking actor, the three actors with history terms |
+| `'families'` | the core set for each of the families `ln`, `lnexp`, and `lnmix2` |
 | `'early'` | the three actors with an early component that also learns |
 | `'signals'` | grid of learning signals and rules on the timed location without history terms |
-| `'extended'` | the core set and variants with the post-reward state, the margin, two learning rates and two lags |
+| `'extended'` | the core set and variants with the post-reward state, the margin, two learning rates, and two lags |
 | `'covariates'` | threshold-tracking actor with a learning early component: one rate and two rates, each without and with the before-cue terms of `"preCue7"` |
 
 ### Parameters
@@ -816,7 +817,7 @@ rows are trials 4 to $n$.
 | `log2` | the location of `log1` for a timed component mixed with an early component (weight $w$, rate $\lambda$) | maximum likelihood, `fminsearch` from $w = 0.1$ and $w = 0.3$ | median of the mixture |
 
 Fit sets: `first70` (trials 4 to $\mathrm{round}(0.7n)$) and `whole` (trials 4 to $n$). Scored
-trials: $\max(24, \mathrm{round}(0.7n) + 1)$ to $n$. Scores: `mae30` (s), `rLog30` and `ll30`
+trials: $\max(24, \mathrm{round}(0.7n) + 1)$ to $n$. Scores: `mae30` (s), `rLog30`, and `ll30`
 (log(1/s)).
 
 `ttHistoryRegression(T, outDir)` fits, per session, $v_t = b_0 + b_1 v_{t-1} + b_2 r_{t-1} +
@@ -925,7 +926,7 @@ inherits the approximation of the filter.
 ### Settings
 
 The **settings** of a dynamic regression are the quantities that the filter needs before it runs:
-the prior variances, the step variance, the noise variance and the parameters of the early
+the prior variances, the step variance, the noise variance, and the parameters of the early
 component, together with the starting coefficients and the regressor centring and scaling.
 
 | symbol | name in code | meaning | unit | search range |
@@ -986,9 +987,9 @@ $\sqrt{s^2 P_{jj}}$.
 
 `ttRegModel(name, ...)` builds a specification. Names have the form
 `<regressors><lags>_<scale>_<noise>` or `<regressors><lags>_mix`. Regressors are letters from `T`
-(previous lick time, log s on the log scale), `R` (previous reward, 1 or $-1$) and `I`
+(previous lick time, log s on the log scale), `R` (previous reward, 1 or $-1$), and `I`
 ($T \times R$), or `none` (bias only). `scale` is `log` (log lick time) or `sec` (lick time in s),
-and `noise` is `gauss`, `t` or `laplace`.
+and `noise` is `gauss`, `t`, or `laplace`.
 
 | option | values |
 |---|---|
@@ -997,7 +998,7 @@ and `noise` is `gauss`, `t` or `laplace`.
 | `'drive'` | added regressors with constant coefficients built from all earlier outcomes of the session: `"cumR"`, `"cumR2"`, `"leak5"`, `"leak20"`, `"leak50"` |
 | `'block'` | one-component models: separate bias (`"bias"`) or bias and history coefficients (`"all"`) for the short and long delay of a two-delay session |
 | `'centre'` | true (default) centres and scales the regressors, false scales only. Applies to `'scaling'`, `"pooled"` |
-| `'covariates'` | `"none"` (default), a set name of `ttCovariateNames` or a list of column names |
+| `'covariates'` | `"none"` (default), a set name of `ttCovariateNames`, or a list of column names |
 | `'scaling'` | `"pooled"`: regressors centred and divided by their SD over the pooled fitting rows. `"session"`: regressors centred per session and left in their own units. `"auto"` (default): `"pooled"` without covariates, `"session"` with covariates |
 
 ### Per-trial quantities
@@ -1026,7 +1027,7 @@ Group labels of the animals enter a separate test only, which estimates the diff
 coefficient between two groups of animals in every training phase.
 
 The output is, per session, the coefficients with their posterior SD, and per trial the predicted
-median, the probability that the lick came from the early component and the log density of the
+median, the probability that the lick came from the early component, and the log density of the
 lick time.
 
 ### Static model
@@ -1048,7 +1049,7 @@ $$p(\tau_t) = (1 - \pi_s)\,\mathrm{LN}(\tau_t; \mu_t, \sigma_s) + \pi_s\,\lambda
 
 $$\log \sigma_s = g_{k} + g^{A}_{a} + g^{S}_{s}, \qquad \mathrm{logit}\,\pi_s = h_{k} + h^{A}_{a} + h^{S}_{s}, \qquad \log \lambda_s = c_{k} + c^{A}_{a} + c^{S}_{s}$$
 
-Each scale parameter of a session is the sum of a phase effect, an animal effect and a session
+Each scale parameter of a session is the sum of a phase effect, an animal effect, and a session
 effect. The animal and session effects are normal with mean 0 and one variance per effect and
 level.
 
@@ -1074,7 +1075,7 @@ Session-level terms $f_s$ (option `'fixedEffects'`):
 |---|---|
 | `constant` | 1 |
 | `phase` | one indicator per phase |
-| `session` | `logSessionIndex` (log of the session index), `stageIndex` (position of the session within its training stage) and `logDaysSincePrev` (log of one plus the calendar days since the previous session of the animal), each centred and scaled over sessions, with undefined values set to 0 |
+| `session` | `logSessionIndex` (log of the session index), `stageIndex` (position of the session within its training stage), and `logDaysSincePrev` (log of one plus the calendar days since the previous session of the animal), each centred and scaled over sessions, with undefined values set to 0 |
 | `'extraFixed'` | numeric columns of `D.sessions`, added unchanged |
 
 The default is `"phase+session"`. With one animal in the dataset the model has no animal level:
@@ -1095,19 +1096,22 @@ $\theta_s = B f_s + v_s$, and the animal effects of the scale parameters are abs
 
 `ttHierFit` uses variational expectation-maximisation. The posterior is approximated by the product
 of a factor over the per-row latent variables (component indicators for `"mix"`, weights for `"t"`)
-and a joint normal factor over $B$, $u$ and $v$.
+and a joint normal factor over $B$, $u$, and $v$.
 
-1. Row weights. For `"mix"`, $q_t$ is the posterior probability of the timed component and the
-   row precision is $q_t / \sigma_s^2$. For `"t"`, $w_t = (\nu + 1) / (\nu + E[e_t^2] / s_s^2)$. In
-   both cases $E[e_t^2] = (y_t - x_t^\top E\theta_s)^2 + x_t^\top \mathrm{Cov}(\theta_s)\,x_t$.
-2. Coefficients. Given the row weights the location model is linear and normal. The joint posterior
-   of $B$ (flat prior), $u$ and $v$ is computed exactly from per-session cross-products: $v_s$ is
-   integrated out per session, $u_a$ per animal, and $B$ follows by generalised least squares.
-3. Variances. $S_u$ and $S_v$ are the means of the posterior second moments of $u$ and $v$. A phase
-   with fewer than three fitted sessions takes the variance pooled over all sessions.
-4. Scale effects. The phase, animal and session effects of the scale parameters are maximum a
-   posteriori estimates given the expected sufficient statistics (Newton iterations). Their
-   variances come from the mode and a diagonal Laplace curvature. $\nu_k$ is maximised in one
+1. The row weights are updated. For `"mix"`, $q_t$ is the posterior probability of the timed
+   component and the row precision is $q_t / \sigma_s^2$. For `"t"`,
+   $w_t = (\nu + 1) / (\nu + E[e_t^2] / s_s^2)$. In both cases
+   $E[e_t^2] = (y_t - x_t^\top E\theta_s)^2 + x_t^\top \mathrm{Cov}(\theta_s)\,x_t$.
+2. The coefficients are updated. Given the row weights the location model is linear and normal. The
+   joint posterior of $B$ (flat prior), $u$, and $v$ is computed exactly from per-session
+   cross-products: $v_s$ is integrated out per session, $u_a$ per animal, and $B$ follows by
+   generalised least squares.
+3. The variances are updated. $S_u$ and $S_v$ are the means of the posterior second moments of $u$
+   and $v$. A phase with fewer than three fitted sessions takes the variance pooled over all
+   sessions.
+4. The scale effects are updated. The phase, animal, and session effects of the scale parameters are
+   maximum a posteriori estimates given the expected sufficient statistics (Newton iterations).
+   Their variances come from the mode and a diagonal Laplace curvature. $\nu_k$ is maximised in one
    dimension every fifth iteration.
 
 The iteration stops after `'maxIter'` iterations (default 200), or after iteration 42 when no
@@ -1163,31 +1167,31 @@ or step $10^{-10}$. `dyn.step` holds $\sqrt{q_k}$ per phase (log s per trial).
 `ttHierGroupTest` extends the static model with further columns of $f_s$ and tests them. The group
 labels enter this model only.
 
-- Stratum and phase. A stratum is a set of animals that contains the two groups of a pair, for
+- A stratum is a set of animals that contains the two groups of a pair, for
   example a mouse line (`'stratum'`). One indicator per stratum and phase is added, except a
   reference stratum per phase.
-- Group and phase. For every pair of groups (`'pairs'`) and every phase with animals of both
+- For every pair of groups (`'pairs'`) and every phase with animals of both
   groups, an indicator of the sessions of the first group is added.
 
 The added columns enter the coefficients named by `'coefficients'` (default: intercept, the history
-regressors at lag 1 and the before-cue covariates) and are fixed at 0 for the others. A **group
+regressors at lag 1, and the before-cue covariates) and are fixed at 0 for the others. A **group
 effect** is the coefficient of a group-and-phase column: first group minus second group of the same
 stratum and phase, in log s (intercept) or log s per SD of the regressor (slopes).
 
-Estimation. With `'refit'`, false (default) the row weights, variance components and scale effects
+With `'refit'`, false (default) the row weights, variance components, and scale effects
 are those of the static fit, which was estimated without the group labels, and $B$ of the extended
 model follows by generalised least squares. With `'refit'`, true they are estimated by
 expectation-maximisation on the extended model with the observed labels.
 
-Tests:
+Two tests are computed.
 
-- Wald. The standard error comes from the inverse marginal precision of $B$. Joint chi-square
-  statistics $b^\top V^{-1} b$ are computed per pair (all phases and coefficients), per pair and
-  coefficient (over phases) and per pair and phase (over coefficients).
-- Permutation. The labels of a pair are permuted over its animals with the group sizes kept,
-  `'nPerm'` draws (default 1000). A draw that leaves a group-and-phase cell without animals of one
-  group is discarded. Row weights, variance components and scale effects are held at the values of
-  the estimation step, $B$ is estimated again by generalised least squares, and the joint
+- For the Wald test, the standard error comes from the inverse marginal precision of $B$. Joint
+  chi-square statistics $b^\top V^{-1} b$ are computed per pair (all phases and coefficients), per
+  pair and coefficient (over phases), and per pair and phase (over coefficients).
+- For the permutation test, the labels of a pair are permuted over its animals with the group sizes
+  kept, `'nPerm'` draws (default 1000). A draw that leaves a group-and-phase cell without animals of
+  one group is discarded. Row weights, variance components, and scale effects are held at the values
+  of the estimation step, $B$ is estimated again by generalised least squares, and the joint
   statistics are recomputed. The p value is (1 + number of draws with a statistic at or above the
   observed one) / (1 + draws kept).
 
@@ -1201,7 +1205,7 @@ level, on cohorts simulated by `ttHierSimulate` without a group effect, with 199
 | simulated cohorts | tests | `'refit'`, false | `'refit'`, true |
 |---|---|---|---|
 | 40 cohorts, 2 lines of 6 + 6 animals, 4 phases | 80 | 0.013 | 0.200 |
-| 100 cohorts, 3 lines of 12 + 8, 15 + 8 and 7 + 6 animals, 6 phases | 300 | 0.047 (95 % interval 0.026 to 0.077) | 0.203 (0.159 to 0.253) |
+| 100 cohorts, 3 lines of 12 + 8, 15 + 8, and 7 + 6 animals, 6 phases | 300 | 0.047 (95 % interval 0.026 to 0.077) | 0.203 (0.159 to 0.253) |
 
 ### Functions
 
@@ -1214,7 +1218,7 @@ level, on cohorts simulated by `ttHierSimulate` without a group effect, with 199
 | `ttHierGroupTest` | group effects with Wald and permutation tests |
 | `ttHierPlot` | fixed effects or group effects with 95 % intervals |
 | `ttHierSimulate` | simulated cohort drawn from the static model |
-| `ttFitCohort` | static fit, fit with the random-walk intercept, predictions and group test in one call, with result tables and files |
+| `ttFitCohort` | static fit, fit with the random-walk intercept, predictions, and group test in one call, with result tables and files |
 
 ## Recurrent network
 
@@ -1229,17 +1233,16 @@ sessions and animals and are trained on the animals of all folds but one. Every 
 by networks that were trained without its animal, so every scored trial is a held-out trial.
 
 The network has no parameter that describes one session. Its output per trial is the predicted
-median, the log density of the lick time and the value of the predicted distribution function at
-the lick time. Its scores
-give a reference for the scores of the other model families: they show how well lick times are
-predicted from the same inputs when the form of the dependence on the trial history is learned
-from other animals.
+median, the log density of the lick time, and the value of the predicted distribution function at
+the lick time. Its scores give a reference for the scores of the other model families: they show
+how well lick times are predicted from the same inputs when the form of the dependence on the
+trial history is learned from other animals.
 
-### Model, training and outputs
+### Model, training, and outputs
 
 The inputs of trial $t$ are the lick time and outcome of the previous trial, the position of the
-trial in the session and the before-cue covariates of the trial. The architecture, the training
-procedure, the command-line options and the output files are described in
+trial in the session, and the before-cue covariates of the trial. The architecture, the training
+procedure, the command-line options, and the output files are described in
 [python/README.md](../python/README.md). The package is optional and runs in Python.
 
 ## References

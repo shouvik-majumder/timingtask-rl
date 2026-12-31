@@ -9,12 +9,12 @@ with columns animal and fold, folds numbered from 1). For every fold and every s
 
 Procedure for one network. A batch holds 32 whole sessions padded to a common length. The loss is
 the mean negative log density of the lick time over the scored trials of the batch, and its
-gradient passes through all trials of every session. Optimiser AdamW (learning rate 2e-3, weight
-decay 1e-2), gradient norm clipped at 1. After every epoch the mean log density of the validation
-animals is computed. The learning rate is halved on the third consecutive epoch without
-improvement (ReduceLROnPlateau, patience 2), and training stops after 6 consecutive epochs without
-an improvement above 1e-4 or after ``--max-epochs`` epochs. The network of the last epoch that
-improved the validation log density by more than 1e-4 is kept.
+gradient passes through all trials of every session. The optimiser is AdamW (learning rate 2e-3,
+weight decay 1e-2), and the gradient norm is clipped at 1. After every epoch the mean log density
+of the validation animals is computed. The learning rate is halved on the third consecutive epoch
+without improvement (ReduceLROnPlateau, patience 2), and training stops after 6 consecutive epochs
+without an improvement above 1e-4 or after ``--max-epochs`` epochs. The network of the last epoch
+that improved the validation log density by more than 1e-4 is kept.
 
 Files written to ``outDir``:
 
@@ -27,7 +27,7 @@ Files written to ``outDir``:
     scores.csv            scores of predictions.csv over all trials and per fold (ttgru.score)
 
 The before-cue covariates of ttgru.data.PRECUE_COLUMNS present in the trial table are inputs unless
-``--no-precue`` is given. ``--session-labels`` adds the session index, the stage index and the
+``--no-precue`` is given. ``--session-labels`` adds the session index, the stage index, and the
 phase of the session as inputs and requires ``--sessions``.
 """
 import argparse
@@ -46,7 +46,7 @@ from .predict import predict
 from .score import score_table
 
 SETTINGS = {
-    "hidden": 128,           # units of the input layer, the GRU and the output layer
+    "hidden": 128,           # units of the input layer, the GRU, and the output layer
     "n_lognormal": 6,        # log-normal components of the mixture
     "dropout": 0.1,
     "lr": 2e-3,
@@ -69,7 +69,7 @@ def assign_folds(animals, n_folds, seed=0):
 
 
 def session_tensors(data, device):
-    """Inputs, log lick times and scored masks of every session as tensors on the device."""
+    """Inputs, log lick times, and scored masks of every session as tensors on the device."""
     x, y, m = (torch.as_tensor(v, device=device) for v in (data.x, data.log_t, data.scored))
     return [(x[a:b], y[a:b], m[a:b]) for a, b in data.bounds]
 
@@ -131,7 +131,7 @@ def fit(sessions, train_index, val_index, n_inputs, settings, seed=0, device="cp
 
 
 def train(data, folds, out_dir, seeds=(0, 1, 2, 3, 4), device="cpu", **settings):
-    """Trains one network per fold and seed and writes config.json, folds.csv and the networks.
+    """Trains one network per fold and seed and writes config.json, folds.csv, and the networks.
 
     data is a Dataset, folds maps every animal to its fold, and settings replace entries of
     SETTINGS. Returns the networks as a dictionary fold -> list.

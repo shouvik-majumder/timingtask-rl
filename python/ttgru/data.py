@@ -17,7 +17,7 @@ when session labels are used: animal, session, sessionIndex, phase, stageIndex.
 No other column is read. The required delay is not an input in any form: the column ``delay`` is
 not read, and no input is computed from the delay of any trial.
 
-Scored trials are the trials with ``cued`` true, outcome 0 or 1 and a positive lick time. Every
+Scored trials are the trials with ``cued`` true, outcome 0 or 1, and a positive lick time. Every
 trial of the table, scored or not, is a step of the input sequence of its session.
 
 Inputs of trial t. The previous trial is the preceding row of the same session, and its inputs are
@@ -45,7 +45,7 @@ Session labels (optional, off by default), constant within a session:
     phase_<name>        1 for the phase of the session, one input per phase of the training data
 
 The phase and the stage index are assigned from the delay schedule of the animal's sessions. Animal
-identity, line, genotype, group and sex are not inputs.
+identity, line, genotype, group, and sex are not inputs.
 """
 from dataclasses import dataclass
 
@@ -73,16 +73,16 @@ MAX_PREV_LICK = 60.0             # s, upper clip of the previous lick time as an
 
 
 def _logical(col):
-    """Boolean array from a logical column stored as 1/0, True/False or text."""
+    """Boolean array from a logical column stored as 1/0, True/False, or text."""
     if col.dtype == object:
         return col.astype(str).str.strip().str.lower().isin(["1", "true"]).to_numpy()
     return col.fillna(0).to_numpy(float) != 0
 
 
 def read_tables(trials_csv, sessions_csv=None):
-    """Trial table sorted by animal, session and trialNum, with the session columns when given.
+    """Trial table sorted by animal, session, and trialNum, with the session columns when given.
 
-    Only the columns of TRIAL_COLUMNS, PRECUE_COLUMNS and SESSION_COLUMNS are read.
+    Only the columns of TRIAL_COLUMNS, PRECUE_COLUMNS, and SESSION_COLUMNS are read.
     """
     names = {"animal": str, "session": str}
     want = set(TRIAL_COLUMNS) | set(PRECUE_COLUMNS)

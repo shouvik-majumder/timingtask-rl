@@ -34,7 +34,7 @@ from .score import score_table
 
 
 def load_model(model_dir, device="cpu"):
-    """Networks by fold, configuration and animal folds of a folder written by ttgru.train."""
+    """Networks by fold, configuration, and animal folds of a folder written by ttgru.train."""
     with open(os.path.join(model_dir, "config.json")) as f:
         config = json.load(f)
     table = pd.read_csv(os.path.join(model_dir, "folds.csv"), dtype={"animal": str})

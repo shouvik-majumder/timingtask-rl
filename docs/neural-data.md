@@ -2,9 +2,9 @@
 
 The per-trial tables of `ttFitSessionAll` and of the other wrappers hold, for every trial, the
 **fitted quantities**: values that a fitted model assigns to the trial, such as the predicted lick
-time, the bias or the reward prediction error ([outputs.md](outputs.md)). The tables join with
+time, the bias, or the reward prediction error ([outputs.md](outputs.md)). The tables join with
 per-trial measures from recordings or imaging of the same sessions on the session name and the
-trial number. `examples/example_join_neural.m` runs the join, the alignment check and a
+trial number. `examples/example_join_neural.m` runs the join, the alignment check, and a
 within-session correlation with a null distribution on simulated data.
 
 | term | definition |
@@ -50,9 +50,9 @@ checked before any analysis in three steps.
 2. On the fitted trials of the joined table, `lickTime` is compared with the neural lick time and
    `rewarded` with the neural reward. In an aligned join the fraction of trials that agree within
    the time-stamp resolution of the two systems is close to 1.
-3. Shift control. The join is repeated with the neural trial numbers shifted by $-3$ to $3$ trials,
-   and the same fraction is computed. In an aligned join the fraction is largest at shift 0 and at
-   chance at every other shift. A maximum at another shift indicates an offset in the trial
+3. As a shift control, the join is repeated with the neural trial numbers shifted by $-3$ to $3$
+   trials, and the same fraction is computed. In an aligned join the fraction is largest at shift 0
+   and at chance at every other shift. A maximum at another shift indicates an offset in the trial
    numbering, for example trimmed trials counted on one side only.
 
 ```matlab
@@ -68,7 +68,7 @@ end
 
 Every model works on the fitted trials of a session: the cued trials with a first lick, after the
 trials removed by `'dropFirst'`. The previous trial of a model is the previous fitted trial. Trials
-without a lick, no-cue trials and dropped trials have `NaN` in all model columns and enter neither
+without a lick, no-cue trials, and dropped trials have `NaN` in all model columns and enter neither
 the history terms nor the learning updates. Policy models do not update during their first 10
 fitted trials (`'warmup'`), and the regressions give no prediction for the first three fitted
 trials.
@@ -90,38 +90,38 @@ for each column, the latest information that enters its value, given the fitted 
 A quantity of the first three rows is available before the lick of the trial and can be compared
 with activity before the cue and before the lick. A quantity that uses the lick time or the outcome
 of trial $t$ is defined after the lick or the outcome, and a comparison with earlier activity
-carries the behaviour of the same trial in the fitted quantity.
+includes the behaviour of the same trial through the fitted quantity.
 
-The table describes the recursion of each model given its parameters. The parameters themselves
-are fitted to the whole session: the distribution parameters, the policy parameters, the
-coefficients of the static regressions, the session coefficients of the static hierarchical
-regression, and the settings of the dynamic regressions when they are fitted on the session itself.
-A value in the first rows of the table therefore depends on later trials through the parameter
-values. With `ttFitAnimalAll` and two or more sessions in a training
-phase, the settings of the dynamic regressions of a session come from other sessions of the phase
-(`reg_<label>_settingsMode` equal to `"crossfold"`), and the filtered regression columns of that
-session depend on its earlier trials only, apart from the centring constants of a model with
-covariates. The recurrent network predicts every trial with networks trained without the animal of
-the trial.
+The table describes the recursion of each model given its parameters. The parameters themselves are
+fitted to the whole session: the distribution parameters, the policy parameters, the coefficients of
+the static regressions, the session coefficients of the static hierarchical regression, and the
+settings of the dynamic regressions when they are fitted on the session itself. A value in the first
+rows of the table therefore depends on later trials through the parameter values. With
+`ttFitAnimalAll` and two or more sessions in a training phase, the settings of the dynamic
+regressions of a session come from other sessions of the phase (`reg_<label>_settingsMode` equal to
+`"crossfold"`), and the filtered regression columns of that session depend on its earlier trials
+only, apart from the centring constants of a model with covariates. The recurrent network predicts
+every trial with networks trained without the animal of the trial.
 
 ## Confounds
 
 Lick time and trial number are related both to the fitted quantities and to neural activity.
 
-- Lick time. Many fitted quantities are functions of the lick time of the same or the previous
+- Many fitted quantities are functions of the lick time of the same or the previous
   trial (`surprise`, `err`, `step`, `resp`, and through the history terms `uz` and `pred`). Neural
   activity in windows aligned to the cue or to the lick also depends on the lick time, because the
   windows contain different parts of the trial when the lick comes early or late.
-- Trial number. Fitted quantities such as the bias drift within a session, and neural signals
-  change slowly through photobleaching, baseline drift and motivation. Two signals that both drift
+- Fitted quantities such as the bias drift with the trial number within a session, and neural signals
+  change slowly through photobleaching, baseline drift, and motivation. Two signals that both drift
   are correlated across trials without a trial-by-trial relation.
 
-A partial correlation within each session, with lick time and trial number held constant, and a
-null distribution that keeps the autocorrelation of the fitted quantity address both.
+Both relations are addressed by a partial correlation within each session, with lick time and trial
+number held constant, and by a null distribution that keeps the autocorrelation of the fitted
+quantity.
 
 ## Within-session partial correlation
 
-Per session, with a per-trial neural measure $y$ and a fitted quantity $x$:
+For each session, with a per-trial neural measure $y$ and a fitted quantity $x$, the steps are:
 
 1. The fitted trials with finite $x$ and $y$ are kept, optionally restricted to rewarded or to
    unrewarded trials. A session with fewer than a minimum number of trials is left out (40 in the
@@ -132,12 +132,12 @@ Per session, with a per-trial neural measure $y$ and a fitted quantity $x$:
    correlation of the residuals. It equals
    `partialcorr(x, y, [lickTime, trialNum], 'Type', 'Spearman')`. Ranks of lick time and of log
    lick time are identical.
-4. Circular-shift null. $x$ is shifted circularly across the trials of the session by $k$ trials,
-   with $k$ drawn uniformly from 10 to $n - 10$, and `rPartial` is recomputed with $y$ and the two
-   control variables unchanged, 200 times. The shift keeps the autocorrelation of $x$ and removes
-   its alignment with $y$. A session is above the null when `rPartial` lies outside the central
-   95 % of the shifted values. `nullMean` is the mean of the shifted values. A slowly drifting $x$
-   gives a wide null distribution.
+4. For the circular-shift null, $x$ is shifted circularly across the trials of the session by $k$
+   trials, with $k$ drawn uniformly from 10 to $n - 10$, and `rPartial` is recomputed with $y$ and
+   the two control variables unchanged, 200 times. The shift keeps the autocorrelation of $x$ and
+   removes its alignment with $y$. A session is above the null when `rPartial` lies outside the
+   central 95 % of the shifted values. `nullMean` is the mean of the shifted values. A slowly
+   drifting $x$ gives a wide null distribution.
 
 Across sessions, a hierarchical bootstrap draws animals with replacement, then sessions with
 replacement within each drawn animal, 2000 times. The statistic is the median over animals of the
@@ -149,8 +149,8 @@ below 0 and at or above 0. The same procedure applies to `rPartial - nullMean`.
 
 `examples/example_join_neural.m` fits nine simulated sessions of three animals, simulates a
 per-trial neural table, joins the two, checks the alignment with the shift control, computes the
-within-session partial correlations with the circular-shift null and runs the hierarchical
-bootstrap. The per-session computation for one fitted quantity and one neural measure:
+within-session partial correlations with the circular-shift null, and runs the hierarchical
+bootstrap. The per-session computation for one fitted quantity and one neural measure is:
 
 ```matlab
 J = innerjoin(F, N, 'Keys', {'session', 'bpodTrial'});
@@ -172,8 +172,7 @@ R = vertcat(rows{:});
 ## Fibre photometry
 
 A photometry recording is summarised per trial by the mean relative fluorescence change (ΔF/F) in
-fixed windows. The table gives
-one set of windows for a dopamine sensor.
+fixed windows. The table gives one set of windows for a dopamine sensor.
 
 | measure | window | baseline |
 |---|---|---|
@@ -187,11 +186,10 @@ Measures and fitted quantities are paired by the information that they use. Meas
 outcome (`preCue`, `cueResp`, `periLick`) are compared with quantities available before the lick:
 the estimate of the required delay and the timed location of a policy model, the reward rate, the
 weight of the early component, the predicted median, and the bias and prediction of a dynamic
-regression.
-Measures after the outcome (`postLick`, `postLastLick`) are compared with quantities computed from
-the outcome: the learning signal, the step of the learning rule, the surprise, the change of the
-regression bias and the prediction error of the regression, separately on rewarded and on
-unrewarded trials.
+regression. Measures after the outcome (`postLick`, `postLastLick`) are compared with quantities
+computed from the outcome: the learning signal, the step of the learning rule, the surprise, the
+change of the regression bias, and the prediction error of the regression, separately on rewarded
+and on unrewarded trials.
 
 ## Spiking and calcium imaging
 
@@ -200,17 +198,17 @@ count or rate of a unit in a window aligned to the cue or to the first lick. For
 is the mean ΔF/F of a cell in such a window, with a pre-cue baseline subtracted. The within-session
 partial correlation and the circular-shift null are computed per neuron, as per photometry session.
 
-- Window placement. A window aligned to the cue can contain the first lick on trials with a short
+- A window aligned to the cue can contain the first lick on trials with a short
   lick time. A window aligned to the lick contains lick-related motor activity. Holding lick time
   constant reduces these dependences, and part of them can remain.
-- Calcium indicator kinetics. Fluorescence decays over hundreds of milliseconds to seconds, so a
+- The fluorescence of a calcium indicator decays over hundreds of milliseconds to seconds, so a
   window after the lick can carry activity from before it, and a pre-cue window can carry activity
   from the previous trial.
-- Population summaries. Neurons are nested in sessions and animals. The hierarchical bootstrap
+- Neurons are nested in sessions and animals. The hierarchical bootstrap
   extends to three levels: animals, then sessions, then neurons. The fraction of neurons above the
   null is compared with the 5 % expected from the null alone.
-- Multiple comparisons. Many neurons, measures and quantities are tested. Each summary states the
+- Many neurons, measures, and quantities are tested. Each summary states the
   number of tests.
 
-The package contains no spike sorting, motion correction, cell extraction or photometry processing.
+The package contains no spike sorting, motion correction, cell extraction, or photometry processing.
 It provides the per-trial behavioural quantities and the information that each one uses.
